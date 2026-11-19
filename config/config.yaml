@@ -1,6 +1,6 @@
 data_sources:
   tushare:
-    api_key: "671591df1894bfb78a8cf93ac62479687231c07d570e0d4c0d7ef85d"
+    api_key: "671591df1894bfb78a8cf93ac62479687231c07d570e0d4c0d7ef81d"
     rate_limit: 5  # 请求间隔(秒)
   
   xueqiu:
