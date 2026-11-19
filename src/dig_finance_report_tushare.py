@@ -281,10 +281,13 @@ def dig_latest_finance_reports(target_period=None):
 
     if target_period is None:
         target_period = _get_latest_period()
-    logging.info(f'===== 智能增量采集财报，目标报告期: {target_period}，查询公告日截止: {today_str} =====')
+    # 注意：本函数进度必须用 loguru 的 log，标准库 logging.info 默认不会打到控制台
+    log.info(f'===== 智能增量采集财报，目标报告期: {target_period}，查询公告日截止: {today_str} =====')
+    print(f'[finance] target_period={target_period} today={today_str}', flush=True)
 
     stock_list = db_manager.get_stock_id_list_all()
-    logging.info(f'待处理股票数: {len(stock_list)}')
+    log.info(f'待处理股票数: {len(stock_list)}')
+    print(f'[finance] stocks={len(stock_list)}', flush=True)
 
     report_configs = [
         {
@@ -314,7 +317,8 @@ def dig_latest_finance_reports(target_period=None):
     ]
 
     for cfg in report_configs:
-        logging.info(f'--- 开始采集 {cfg["name"]}，目标报告期 {target_period} ---')
+        log.info(f'--- 开始采集 {cfg["name"]}，目标报告期 {target_period} ---')
+        print(f'[finance] start {cfg["name"]}', flush=True)
         inserted = 0
         skipped = 0
         already_up_to_date = 0
@@ -328,6 +332,11 @@ def dig_latest_finance_reports(target_period=None):
 
             if existing_latest and existing_latest >= target_period:
                 already_up_to_date += 1
+                if (idx + 1) % 200 == 0:
+                    log.info(
+                        f'  进度: {idx + 1}/{len(stock_list)}，写入 {inserted}，'
+                        f'跳过 {skipped}，已最新 {already_up_to_date}'
+                    )
                 continue
 
             if existing_latest:
@@ -360,33 +369,45 @@ def dig_latest_finance_reports(target_period=None):
                 )
                 inserted += 1
                 periods_got = sorted(df['end_date'].unique().tolist())
-                logging.info(f'  {stock_id}: 已有最新={existing_latest or "无"} → 补采 {len(df)} 条 {periods_got}')
+                log.info(f'  {stock_id}: 已有最新={existing_latest or "无"} → 补采 {len(df)} 条 {periods_got}')
             except Exception as e:
-                logging.error(f'{stock_id} {cfg["name"]} 采集失败: {e}')
+                log.error(f'{stock_id} {cfg["name"]} 采集失败: {e}')
 
-            if (idx + 1) % 500 == 0:
-                logging.info(f'  进度: {idx + 1}/{len(stock_list)}，写入 {inserted}，跳过 {skipped}，已最新 {already_up_to_date}')
+            if (idx + 1) % 200 == 0:
+                log.info(
+                    f'  进度: {idx + 1}/{len(stock_list)}，写入 {inserted}，'
+                    f'跳过 {skipped}，已最新 {already_up_to_date}'
+                )
 
-        logging.info(
+        log.info(
             f'{cfg["name"]} 完成: 写入 {inserted}，无数据跳过 {skipped}，已是最新 {already_up_to_date}'
         )
+        print(
+            f'[finance] done {cfg["name"]}: inserted={inserted} skipped={skipped} '
+            f'up_to_date={already_up_to_date}',
+            flush=True,
+        )
 
-    logging.info(f'===== 智能增量采集完成 =====')
+    log.info(f'===== 智能增量采集完成 =====')
+    print('[finance] all done', flush=True)
 
 
-def check_finance_report_completeness(output_csv=None):
+def check_finance_report_completeness(output_csv=None, target_period=None):
     """
     检测所有股票在 TDEngine 中三张报表的数据完整性。
     输出：缺期数据、跨表不对齐、最新期未采集的股票。
-    :param output_csv: 可选，将结果保存为 CSV 文件路径
+
+    :param output_csv: 可选，将结果保存为 CSV
+    :param target_period: 要核验的报告期，如 '20260930'；默认按日历推算
     """
     setup_logger()
     db_manager = DBManager()
     tdreader = tdReader()
 
     stock_list = db_manager.get_stock_id_list_all()
-    latest_period = _get_latest_period()
-    logging.info(f'===== 完整性检测开始，最新报告期: {latest_period}，股票数: {len(stock_list)} =====')
+    latest_period = target_period or _get_latest_period()
+    log.info(f'===== 完整性检测开始，目标报告期: {latest_period}，股票数: {len(stock_list)} =====')
+    print(f'[check] period={latest_period} stocks={len(stock_list)}', flush=True)
 
     report_types = {
         'is': 'income_statement_tushare',
@@ -395,6 +416,9 @@ def check_finance_report_completeness(output_csv=None):
     }
 
     issues = []
+    ok_latest = 0  # 三张表都有 target_period
+    miss_is = miss_bs = miss_cfs = 0
+
     for idx, stock in enumerate(stock_list):
         stock_id = stock.stock_id
         launch_date = stock.launch_date
@@ -425,14 +449,25 @@ def check_finance_report_completeness(output_csv=None):
         for sn, dates in actual_map.items():
             if latest_period not in dates:
                 missing_latest.append(sn)
+        if 'is' in missing_latest:
+            miss_is += 1
+        if 'bs' in missing_latest:
+            miss_bs += 1
+        if 'cfs' in missing_latest:
+            miss_cfs += 1
+        if not missing_latest:
+            ok_latest += 1
 
         all_actual = is_dates | bs_dates | cfs_dates
         misaligned = []
         for d in sorted(all_actual):
             present_in = []
-            if d in is_dates: present_in.append('is')
-            if d in bs_dates: present_in.append('bs')
-            if d in cfs_dates: present_in.append('cfs')
+            if d in is_dates:
+                present_in.append('is')
+            if d in bs_dates:
+                present_in.append('bs')
+            if d in cfs_dates:
+                present_in.append('cfs')
             if len(present_in) < 3:
                 missing_tables = [t for t in ['is', 'bs', 'cfs'] if t not in present_in]
                 misaligned.append(f"{d}缺{','.join(missing_tables)}")
@@ -445,6 +480,9 @@ def check_finance_report_completeness(output_csv=None):
                 'is_count': len(is_dates),
                 'bs_count': len(bs_dates),
                 'cfs_count': len(cfs_dates),
+                'has_is_latest': latest_period in is_dates,
+                'has_bs_latest': latest_period in bs_dates,
+                'has_cfs_latest': latest_period in cfs_dates,
                 'missing_latest': ','.join(missing_latest) if missing_latest else '',
                 'misaligned_top5': '; '.join(misaligned[:5]) if misaligned else '',
                 'missing_periods_count': len(missing_periods),
@@ -453,25 +491,46 @@ def check_finance_report_completeness(output_csv=None):
             issues.append(issue)
 
         if (idx + 1) % 500 == 0:
-            logging.info(f'已检测 {idx + 1}/{len(stock_list)} 只股票，发现 {len(issues)} 只有问题')
+            log.info(f'已检测 {idx + 1}/{len(stock_list)} 只股票，发现问题 {len(issues)} 只')
+            print(
+                f'[check] {idx + 1}/{len(stock_list)} ok_latest={ok_latest} issues={len(issues)}',
+                flush=True,
+            )
 
-    logging.info(f'===== 检测完成: {len(stock_list)} 只股票，{len(issues)} 只存在问题 =====')
+    total = len(stock_list) or 1
+    log.info(f'===== 检测完成: {len(stock_list)} 只股票，问题票 {len(issues)} =====')
+    log.info(
+        f'  [{latest_period}] 三表齐全: {ok_latest}/{len(stock_list)} ({ok_latest/total:.1%})；'
+        f'缺利润表={miss_is} 缺资产负债表={miss_bs} 缺现金流={miss_cfs}'
+    )
+    print(
+        f'[check] DONE period={latest_period} '
+        f'ok_all_3tables={ok_latest}/{len(stock_list)} ({ok_latest/total:.1%}) '
+        f'miss_is={miss_is} miss_bs={miss_bs} miss_cfs={miss_cfs}',
+        flush=True,
+    )
 
     if issues:
         result_df = pd.DataFrame(issues)
+        # 优先看「缺最新期」的票
+        latest_missing = result_df[result_df['missing_latest'].astype(str).str.len() > 0]
         if output_csv:
             result_df.to_csv(output_csv, index=False, encoding='utf-8-sig')
-            logging.info(f'检测报告已保存: {output_csv}')
+            latest_csv = output_csv.replace('.csv', f'_missing_{latest_period}.csv')
+            if latest_csv == output_csv:
+                latest_csv = output_csv + f'.missing_{latest_period}.csv'
+            latest_missing.to_csv(latest_csv, index=False, encoding='utf-8-sig')
+            log.info(f'完整问题报告: {output_csv}')
+            log.info(f'仅缺 {latest_period} 的票: {latest_csv} ({len(latest_missing)} 只)')
+            print(f'[check] wrote {output_csv}', flush=True)
+            print(f'[check] wrote {latest_csv} rows={len(latest_missing)}', flush=True)
         else:
-            logging.info(f'\n--- 问题汇总（前20条） ---')
-            for i, row in enumerate(issues[:20]):
-                logging.info(
-                    f"  {row['stock_id']}: IS={row['is_count']} BS={row['bs_count']} CFS={row['cfs_count']} "
-                    f"最新期缺=[{row['missing_latest']}] 不对齐=[{row['misaligned_top5']}] "
-                    f"缺期数={row['missing_periods_count']}"
+            log.info('--- 缺最新期 前20条 ---')
+            for _, row in latest_missing.head(20).iterrows():
+                log.info(
+                    f"  {row['stock_id']}: 缺[{row['missing_latest']}] "
+                    f"IS={row['is_count']} BS={row['bs_count']} CFS={row['cfs_count']}"
                 )
-            if len(issues) > 20:
-                logging.info(f'  ... 还有 {len(issues) - 20} 只股票有问题，建议传入 output_csv 参数导出完整报告')
 
     return issues
 

@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NB 数据中台</title>
+  <style>
+    :root, html[data-theme="dark"] {
+      --bg:#0e1218; --panel:#151b24; --card:#1a2330; --line:#2a3545; --text:#e8eef6;
+      --muted:#8b9bb0; --acc:#3b9eff; --ok:#3ecf8e; --bad:#f07178; --chip:#243044;
+      --log:#0b1016; --hintbg:#172033; --hintbd:#35507a; --hintfg:#a9c4e8; --nav:#1e3a5f;
+    }
+    html[data-theme="light"] {
+      --bg:#e4e7ec; --panel:#eceff3; --card:#e8ebf0; --line:#c5ccd6; --text:#1a2330;
+      --muted:#5a6a7c; --acc:#1f6feb; --ok:#1a7f4b; --bad:#c62828; --chip:#dce1e8;
+      --log:#dde2e9; --hintbg:#dce6f4; --hintbd:#a8bfd9; --hintfg:#2a4d7a; --nav:#d4e2f5;
+    }
+    *{box-sizing:border-box} body{margin:0;font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+    .topbar{display:flex;align-items:center;gap:16px;height:56px;padding:0 18px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+    .brand{font-weight:700;font-size:15px}.brand span{color:var(--muted);font-weight:500;font-size:12px;margin-left:8px}
+    .nav{display:flex;gap:4px;flex:1}.nav-btn{background:0;border:0;color:var(--muted);padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600}
+    .nav-btn:hover{background:var(--chip);color:var(--text)}.nav-btn.active{background:var(--nav);color:var(--text)}
+    .theme-btn{border:1px solid var(--line);background:var(--chip);color:var(--text);border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600}
+    .content{padding:16px 20px 40px;max-width:1280px;margin:0 auto}
+    .hint{background:var(--hintbg);border:1px dashed var(--hintbd);color:var(--hintfg);padding:10px 12px;border-radius:8px;font-size:12px;margin-bottom:14px}
+    .page{display:none}.page.active{display:block}
+    .grid{display:grid;gap:12px}.grid-4{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}.grid-2{grid-template-columns:1.05fr 1fr}
+    @media(max-width:980px){.grid-2{grid-template-columns:1fr}}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+    .card h3{margin:0 0 10px;font-size:13px}
+    .metric .v{font-size:22px;font-weight:700}.metric .l{color:var(--muted);font-size:12px}.metric .sub{margin-top:8px;font-size:11px;color:var(--ok)}
+    .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+    .tab{background:var(--chip);border:1px solid var(--line);color:var(--muted);padding:6px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600}
+    .tab.active{color:var(--text);border-color:var(--acc);background:var(--nav)}
+    .group{color:var(--muted);font-size:11px;margin:12px 0 6px}
+    .job{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+    .job label.head{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+    .job .name{font-size:13px;font-weight:600;display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px}
+    .job .name-text{cursor:help;border-bottom:1px dotted transparent}
+    .job .name-text:hover{border-bottom-color:var(--muted)}
+    .job-tip{
+      position:fixed;z-index:200;max-width:460px;display:none;
+      padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.5;
+      background:var(--panel);border:1px solid var(--hintbd);color:var(--text);
+      box-shadow:0 10px 28px rgba(0,0,0,.35);pointer-events:none;white-space:pre-wrap;
+    }
+    .params{display:none;margin-top:8px;padding-left:22px}.job.on .params{display:block}
+    .mode{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+    .mode label{cursor:pointer}.mode input{display:none}
+    .mode span{display:inline-block;padding:5px 12px;font-size:12px;color:var(--muted)}
+    .mode input:checked+span{background:var(--nav);color:var(--text);font-weight:600}
+    .param{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px;flex-wrap:wrap}
+    input[type=text],select{background:var(--log);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px 8px;min-width:140px;font-size:12px}
+    .btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+    .row-actions{display:flex;gap:8px;align-items:center;margin-top:10px}
+    .status{font-size:12px;color:var(--muted)}.status.ok{color:var(--ok)}.status.bad{color:var(--bad)}
+    pre.log{margin:0;height:480px;overflow:auto;background:var(--log);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:11px;line-height:1.45;color:var(--muted);white-space:pre-wrap}
+    table{width:100%;border-collapse:collapse;font-size:12px} th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left} th{color:var(--muted)}
+    .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:end}
+    .filters label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted)}
+    .chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--chip);font-size:11px;color:var(--muted)}.chip.ok{color:var(--ok)}.chip.bad{color:var(--bad)}
+    .chip.warn{color:#e6a23c}.chip.info{color:var(--acc)}
+    .muted{color:var(--muted)}
+    .due-banner{background:var(--hintbg);border:1px solid var(--hintbd);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+    .due-banner.ok{border-color:var(--ok)}
+    .due-banner h3{margin:0 0 8px;font-size:13px}
+    .due-banner .sum{font-size:12px;color:var(--hintfg);margin-bottom:8px}
+    .due-list{margin:0;padding-left:18px;font-size:12px;line-height:1.7;color:var(--text)}
+    .due-list li.optional{color:var(--muted)}
+    .due-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+    .job.due-need{border-color:#c9872a}
+    .job .badges{display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle}
+    .badge{display:inline-block;font-size:10px;padding:1px 6px;border-radius:999px;background:var(--chip);color:var(--muted);font-weight:600}
+    .badge.daily{color:var(--acc)}.badge.rare{color:#c9a227}.badge.period{color:#9b7bff}.badge.optional{color:var(--muted)}
+    .badge.need{color:#e6a23c;border:1px solid #e6a23c33}.badge.fresh{color:var(--ok)}
+    .badge.run{color:#fff;background:#e6a23c;border:1px solid #e6a23c}
+    .badge.queue{color:#3b9eff;border:1px solid #3b9eff55}
+    .badge.done{color:var(--ok);border:1px solid #3ecf8e44}
+    .job.running{border-color:#e6a23c;box-shadow:0 0 0 1px #e6a23c44}
+    .job.queued{border-color:#3b9eff66}
+    .status.run{color:#e6a23c;font-weight:700}
+    .batch-box{background:var(--hintbg);border:1px solid var(--hintbd);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:12px}
+    .batch-box b{color:var(--acc)}
+    .batch-box ol{margin:6px 0 0;padding-left:18px;line-height:1.7}
+    .batch-box .st-run{color:#e6a23c;font-weight:700}
+    .batch-box .st-wait{color:#3b9eff}
+    .batch-box .st-ok{color:var(--ok)}
+    .batch-box .st-bad{color:var(--bad)}
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">NB 数据中台<span>采集 · 聚合 · 查询</span></div>
+  <nav class="nav">
+    <button class="nav-btn active" data-page="dash" onclick="go('dash',this)">总览</button>
+    <button class="nav-btn" data-page="jobs" onclick="go('jobs',this)">任务调度</button>
+    <button class="nav-btn" data-page="query" onclick="go('query',this)">数据中心</button>
+    <button class="nav-btn" data-page="dict" onclick="go('dict',this)">数据字典</button>
+    <a class="nav-btn" href="http://127.0.0.1:8700/" style="text-decoration:none">门户启停</a>
+  </nav>
+  <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">夜间</button>
+</header>
+
+<div class="content">
+  <section class="page active" id="page-dash">
+    <div class="hint">总览根据库内最新日期提示「该跑哪些任务」。停机后再拉起系统，先看这里，再去任务调度一键勾选运行。</div>
+    <div id="dueBannerDash"></div>
+    <div class="grid grid-4" id="dashCards"></div>
+    <div class="card" style="margin-top:12px">
+      <h3>最近运行</h3>
+      <div id="dashRuns" class="muted">加载中…</div>
+    </div>
+  </section>
+
+  <section class="page" id="page-jobs">
+    <div id="dueBannerJobs"></div>
+    <div class="tabs">
+      <button class="tab active" onclick="jobTab('run',this)">立即执行</button>
+      <button class="tab" onclick="jobTab('hist',this)">运行历史</button>
+      <button class="tab" onclick="jobTab('cron',this)">定时计划</button>
+    </div>
+    <div id="job-run" class="grid grid-2">
+      <div class="card"><h3>可选任务</h3>
+        <div id="batchBox" class="batch-box" style="display:none"></div>
+        <div id="jobs"></div>
+        <div class="row-actions">
+          <button class="btn ghost" onclick="selectDue(false)">勾选建议任务</button>
+          <button class="btn" id="runBtn" onclick="runSelected()">运行选中任务</button>
+          <button class="btn" id="stopBtn" onclick="stopRunning()" style="background:var(--bad);display:none">停止任务</button>
+          <button class="btn ghost" onclick="clearPicks()">全不选</button>
+          <span class="status" id="jobStatus">空闲</span>
+        </div>
+      </div>
+      <div class="card"><h3>运行日志</h3><pre class="log" id="jobLog">等待任务…</pre></div>
+    </div>
+    <div id="job-hist" class="card" style="display:none"><h3>运行历史</h3><div id="histTable"></div></div>
+    <div id="job-cron" class="card" style="display:none">
+      <h3>定时计划</h3>
+      <p class="muted" style="font-size:12px">P2 能力：后续接入 cron。当前请用「立即执行」或系统任务计划调用本服务 API。</p>
+    </div>
+  </section>
+
+  <section class="page" id="page-query">
+    <div class="hint">数据中心支持日/周/月/季/年行情、每日指标（含股息率）、复权因子。</div>
+    <div class="card">
+      <div class="filters">
+        <label>数据集<select id="dataset"></select></label>
+        <label>股票代码<input type="text" id="qSid" value="600519" /></label>
+        <label>开始日<input type="text" id="qStart" value="2024-01-01" /></label>
+        <label>结束日<input type="text" id="qEnd" value="" /></label>
+        <label>Limit<input type="text" id="qLimit" value="100" style="min-width:80px" /></label>
+        <button class="btn" onclick="doQuery()">查询</button>
+      </div>
+      <div id="queryResult" class="muted">选择条件后查询</div>
+    </div>
+  </section>
+
+  <section class="page" id="page-dict">
+    <div class="card">
+      <h3>数据字典</h3>
+      <table>
+        <thead><tr><th>数据集</th><th>存储</th><th>更新方式</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>bar_day</td><td>stock_bar_raw</td><td>dig_day_raw</td><td>日线不复权</td></tr>
+          <tr><td>bar_week/month/quarter/year</td><td>stock_bar_raw</td><td>nb-stock-api 聚合</td><td>前复权周期线</td></tr>
+          <tr><td>daily_basic</td><td>stock_daily_basic</td><td>dig_daily_basic</td><td>PE/PB/股息率</td></tr>
+          <tr><td>adj_factor</td><td>stock_adj_factor</td><td>dig_adj_factor</td><td>复权因子</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+let JOBS=[];
+let DUE=null;
+const ORDER_MAP={};
+let LAST_STATUS=null;
+let POLLING=false;
+
+function go(page, el){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  (el||document.querySelector('.nav-btn[data-page="'+page+'"]')).classList.add('active');
+  if(page==='dash') loadDash();
+  if(page==='jobs'){ loadJobs().then(()=>syncJobUi(LAST_STATUS)); loadHist(); loadDue(); }
+  if(page==='query') loadCatalog();
+}
+function toggleTheme(){
+  const html=document.documentElement;
+  const next=html.getAttribute('data-theme')==='dark'?'light':'dark';
+  html.setAttribute('data-theme',next);
+  document.getElementById('themeBtn').textContent=next==='dark'?'夜间':'日间';
+}
+function jobTab(name,el){
+  document.querySelectorAll('#page-jobs .tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('job-run').style.display=name==='run'?'grid':'none';
+  document.getElementById('job-hist').style.display=name==='hist'?'block':'none';
+  document.getElementById('job-cron').style.display=name==='cron'?'block':'none';
+  if(name==='hist') loadHist();
+}
+function renderDueBanner(targetId, due, {showActions=false}={}){
+  const el=document.getElementById(targetId);
+  if(!el) return;
+  if(!due || due.error){
+    el.innerHTML=`<div class="due-banner"><h3>待办检测失败</h3><div class="sum">${(due&&due.error)||'未知错误'}</div></div>`;
+    return;
+  }
+  const required=(due.due||[]).filter(x=>!x.optional);
+  const allFresh=!required.length;
+  let html=`<div class="due-banner ${allFresh?'ok':''}">`;
+  html+=`<h3>${allFresh?'数据已对齐':'建议执行的任务'}</h3>`;
+  html+=`<div class="sum">${due.summary||''} · 检测于 ${due.generated_at||''}</div>`;
+  if(required.length){
+    html+='<ol class="due-list">'+required.map(x=>
+      `<li><b>${x.name}</b> — ${x.reason}</li>`
+    ).join('')+'</ol>';
+  }
+  if(showActions){
+    html+='<div class="due-actions">';
+    if(required.length){
+      html+='<button class="btn" onclick="runDuePipeline()">按建议顺序一键运行</button>';
+      html+='<button class="btn ghost" onclick="selectDue(false)">勾选建议任务</button>';
+    }
+    html+='<button class="btn ghost" onclick="loadDue()">刷新检测</button>';
+    html+='</div>';
+  } else if(required.length){
+    html+='<div class="due-actions"><button class="btn" onclick="go(\'jobs\',document.querySelector(\'.nav-btn[data-page=jobs]\'))">去任务调度执行</button>';
+    html+='<button class="btn ghost" onclick="loadDue()">刷新检测</button></div>';
+  } else {
+    html+='<div class="due-actions"><button class="btn ghost" onclick="loadDue()">刷新检测</button></div>';
+  }
+  html+='</div>';
+  el.innerHTML=html;
+}
+async function loadDue(){
+  try{
+    DUE=await (await fetch('/api/due')).json();
+  }catch(e){
+    DUE={error:String(e)};
+  }
+  renderDueBanner('dueBannerDash', DUE, {showActions:false});
+  renderDueBanner('dueBannerJobs', DUE, {showActions:true});
+  applyDueBadges();
+}
+function batchItemMap(){
+  const m=new Map();
+  const items=((LAST_STATUS&&LAST_STATUS.batch)||{}).items||[];
+  items.forEach(it=>{ if(it&&it.job_id) m.set(it.job_id, it); });
+  return m;
+}
+function applyDueBadges(){
+  const need=new Map(((DUE&&DUE.due)||[]).map(x=>[x.job_id,x]));
+  const okIds=new Set((((DUE&&DUE.ok)||[]).map(x=>x.job_id)));
+  const bmap=batchItemMap();
+  const runningId=(LAST_STATUS&&LAST_STATUS.running)?LAST_STATUS.job_id:null;
+  document.querySelectorAll('#jobs .job').forEach(el=>{
+    const id=el.dataset.id;
+    const info=need.get(id);
+    const bit=bmap.get(id);
+    const isRun=!!(bit&&bit.status==='running') || id===runningId;
+    const isQueue=!!(bit&&bit.status==='pending');
+    const isDone=!!(bit&&bit.status==='done');
+    el.classList.toggle('due-need', !!info && !info.optional && !isRun && !isQueue);
+    el.classList.toggle('running', isRun);
+    el.classList.toggle('queued', isQueue);
+    el.querySelectorAll('.badge.need,.badge.fresh,.badge.run,.badge.queue,.badge.done').forEach(b=>b.remove());
+    const wrap=el.querySelector('.badges');
+    if(!wrap) return;
+    if(isRun){
+      wrap.insertAdjacentHTML('beforeend','<span class="badge run">运行中</span>');
+      return;
+    }
+    if(isQueue){
+      wrap.insertAdjacentHTML('beforeend','<span class="badge queue">排队中</span>');
+      return;
+    }
+    if(isDone && LAST_STATUS && LAST_STATUS.batch && LAST_STATUS.batch.active){
+      wrap.insertAdjacentHTML('beforeend','<span class="badge done">本批已完成</span>');
+      return;
+    }
+    if(info && !info.optional){
+      wrap.insertAdjacentHTML('beforeend','<span class="badge need">建议执行</span>');
+    } else if(okIds.has(id)){
+      wrap.insertAdjacentHTML('beforeend','<span class="badge fresh">已新</span>');
+    }
+  });
+}
+function renderBatchBox(st){
+  const box=document.getElementById('batchBox');
+  if(!box) return;
+  const b=st&&st.batch;
+  const items=(b&&b.items)||[];
+  const active=!!(b&&b.active) || !!(st&&st.running);
+  if(!items.length || (!active && !(b&&b.batch_id))){
+    // 批次刚结束仍短暂展示；无 items 则隐藏
+    if(!items.length){ box.style.display='none'; box.innerHTML=''; return; }
+  }
+  const stLabel={
+    running:'运行中', pending:'排队中', done:'已完成',
+    failed:'失败', stopped:'已停止', cancelled:'已取消'
+  };
+  const stCls={
+    running:'st-run', pending:'st-wait', done:'st-ok',
+    failed:'st-bad', stopped:'st-bad', cancelled:'st-bad'
+  };
+  const total=b.total||items.length;
+  const done=b.done||0;
+  const cur=b.current||st.job_id||'-';
+  let html=`<div><b>本批次任务</b> · ${done}/${total} · 当前 <b>${cur}</b>`+
+    (b.batch_id?` · #${b.batch_id}`:'')+
+    (active?'':' · 已结束')+`</div><ol>`;
+  items.forEach((it,i)=>{
+    const s=it.status||'pending';
+    html+=`<li><span class="${stCls[s]||''}">${i+1}. ${it.name||it.job_id}</span>`+
+      ` — <span class="${stCls[s]||''}">${stLabel[s]||s}</span></li>`;
+  });
+  html+='</ol>';
+  box.innerHTML=html;
+  box.style.display='block';
+}
+function restoreBatchPicks(st){
+  const ids=new Set((((st&&st.batch)||{}).queue_job_ids)||[]);
+  if(!ids.size) return;
+  document.querySelectorAll('#jobs .job').forEach(el=>{
+    if(!ids.has(el.dataset.id)) return;
+    const pick=el.querySelector('.pick');
+    if(pick){ pick.checked=true; el.classList.add('on'); }
+  });
+}
+function setJobLog(lines){
+  const pre=document.getElementById('jobLog');
+  if(!pre) return;
+  const text=(lines&&lines.length)?lines.join('\n'):'等待任务…';
+  const nearBottom=(pre.scrollTop+pre.clientHeight)>=(pre.scrollHeight-40);
+  pre.textContent=text;
+  if(nearBottom || !lines || !lines.length) pre.scrollTop=pre.scrollHeight;
+}
+function syncJobUi(st){
+  LAST_STATUS=st||LAST_STATUS;
+  if(!st) return;
+  const btn=document.getElementById('runBtn');
+  const stopBtn=document.getElementById('stopBtn');
+  const batchActive=!!(st.batch&&st.batch.active) || !!st.running;
+  const b=st.batch||{};
+  if(batchActive){
+    const prog=(b.done!=null&&b.total)?` ${b.done}/${b.total}`:'';
+    setStatus('批次运行中'+prog+' · 当前 '+(st.job_id||b.current||'')+(st.started_at?(' @ '+st.started_at):''),'run');
+    if(btn) btn.disabled=true;
+    if(stopBtn){ stopBtn.style.display='inline-block'; stopBtn.disabled=false; }
+  } else if(st.job_id){
+    if(st.message==='stopped by user') setStatus('已停止: '+st.job_id+(st.finished_at?(' @ '+st.finished_at):''),'bad');
+    else if(st.ok===true) setStatus('最近完成: '+st.job_id+(st.finished_at?(' @ '+st.finished_at):''),'ok');
+    else if(st.ok===false) setStatus('最近失败: '+(st.message||st.job_id),'bad');
+    else setStatus('空闲','');
+    if(btn && !POLLING) btn.disabled=false;
+    if(stopBtn){ stopBtn.style.display='none'; stopBtn.disabled=false; }
+  } else {
+    setStatus('空闲','');
+    if(btn && !POLLING) btn.disabled=false;
+    if(stopBtn){ stopBtn.style.display='none'; stopBtn.disabled=false; }
+  }
+  if(st.log_lines) setJobLog(st.log_lines);
+  renderBatchBox(st);
+  restoreBatchPicks(st);
+  applyDueBadges();
+}
+async function stopRunning(){
+  const stopBtn=document.getElementById('stopBtn');
+  if(stopBtn) stopBtn.disabled=true;
+  try{
+    const r=await fetch('/api/stop',{method:'POST'});
+    const body=await r.json();
+    setStatus(body.message||(body.stopped?'已请求停止':'无运行中任务'), body.stopped?'run':'');
+    await refreshStatus();
+  }catch(e){
+    alert('停止失败: '+e);
+    if(stopBtn) stopBtn.disabled=false;
+  }
+}
+async function refreshStatus(){
+  try{
+    const st=await (await fetch('/api/status')).json();
+    syncJobUi(st);
+    return st;
+  }catch(e){
+    return null;
+  }
+}
+async function loadDash(){
+  await loadDue();
+  const st=await (await fetch('/api/dashboard')).json();
+  const cards=[
+    ['期望交易日', (DUE&&DUE.expected_trade_date)||'-', '用于判断是否落后'],
+    ['日线 raw', st.bar_day||'-', 'dig_day_raw'],
+    ['复权因子', st.adj_factor||'-', 'dig_adj_factor'],
+    ['每日指标', st.daily_basic||'-', 'PE/股息率'],
+    ['周线', st.bar_week||'-', 'agg_week'],
+    ['月线', st.bar_month||'-', 'agg_month'],
+    ['季/年线', (st.bar_quarter||'-')+' / '+(st.bar_year||'-'), '聚合'],
+    ['公司简介行数', st.company_rows||0, '低频'],
+  ];
+  document.getElementById('dashCards').innerHTML=cards.map(([l,v,s])=>
+    `<div class="card metric"><div class="l">${l}</div><div class="v">${v}</div><div class="sub">${s}</div></div>`
+  ).join('');
+  const runs=await (await fetch('/api/runs?limit=8')).json();
+  if(!runs.length){ document.getElementById('dashRuns').textContent='暂无运行记录'; return; }
+  document.getElementById('dashRuns').innerHTML='<table><thead><tr><th>时间</th><th>任务</th><th>模式</th><th>状态</th></tr></thead><tbody>'+
+    runs.map(r=>`<tr><td>${r.started_at||''}</td><td>${r.job_id}</td><td>${(r.params&&r.params.mode)||'-'}</td><td><span class="chip ${r.ok?'ok':'bad'}">${r.ok?'成功':'失败'}</span></td></tr>`).join('')+
+    '</tbody></table>';
+}
+async function loadJobs(){
+  JOBS=await (await fetch('/api/jobs')).json();
+  JOBS.forEach(j=>{ ORDER_MAP[j.id]=j.order||999; });
+  const root=document.getElementById('jobs');
+  root.innerHTML='';
+  const groups={};
+  JOBS.forEach(j=>{(groups[j.group]=groups[j.group]||[]).push(j)});
+  Object.keys(groups).forEach(g=>{
+    root.insertAdjacentHTML('beforeend', `<div class="group">${g}</div>`);
+    groups[g].forEach(j=>root.appendChild(renderJob(j)));
+  });
+  applyDueBadges();
+  if(LAST_STATUS){ restoreBatchPicks(LAST_STATUS); renderBatchBox(LAST_STATUS); }
+}
+let _jobTipTimer=null;
+function ensureJobTip(){
+  let tip=document.getElementById('jobTip');
+  if(tip) return tip;
+  tip=document.createElement('div');
+  tip.id='jobTip';
+  tip.className='job-tip';
+  document.body.appendChild(tip);
+  return tip;
+}
+function hideJobTip(){
+  clearTimeout(_jobTipTimer);
+  _jobTipTimer=null;
+  const tip=document.getElementById('jobTip');
+  if(tip) tip.style.display='none';
+}
+function showJobTip(anchor, text, ev){
+  const tip=ensureJobTip();
+  tip.textContent=text;
+  tip.style.display='block';
+  const pad=12;
+  let x=(ev&&ev.clientX!=null)?ev.clientX+14:anchor.getBoundingClientRect().left;
+  let y=(ev&&ev.clientY!=null)?ev.clientY+18:anchor.getBoundingClientRect().bottom+8;
+  tip.style.left='0px'; tip.style.top='0px';
+  const tw=tip.offsetWidth, th=tip.offsetHeight;
+  if(x+tw+pad>window.innerWidth) x=Math.max(pad, window.innerWidth-tw-pad);
+  if(y+th+pad>window.innerHeight) y=Math.max(pad, window.innerHeight-th-pad);
+  tip.style.left=x+'px';
+  tip.style.top=y+'px';
+}
+function bindJobNameTip(nameEl, text){
+  if(!nameEl || !text) return;
+  nameEl.addEventListener('mouseenter', (e)=>{
+    clearTimeout(_jobTipTimer);
+    _jobTipTimer=setTimeout(()=>showJobTip(nameEl, text, e), 1000);
+  });
+  nameEl.addEventListener('mousemove', (e)=>{
+    const tip=document.getElementById('jobTip');
+    if(tip && tip.style.display==='block') showJobTip(nameEl, text, e);
+  });
+  nameEl.addEventListener('mouseleave', hideJobTip);
+}
+function escapeHtml(s){
+  return String(s||'').replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function renderJob(j){
+  const el=document.createElement('div');
+  el.className='job'; el.dataset.id=j.id; el.dataset.order=j.order||999;
+  let params='';
+  (j.params||[]).forEach(p=>{
+    if(p.type==='mode'){
+      params+=`<div class="param"><span class="muted">${p.label||'模式'}</span><div class="mode">`+
+        (p.options||[]).map(o=>`<label><input type="radio" name="m_${j.id}" data-key="mode" value="${o.value}" ${o.value===(p.default||'incr')?'checked':''}/><span>${o.label}</span></label>`).join('')+
+        `</div></div>`;
+    } else {
+      params+=`<div class="param"><span class="muted">${p.label}</span><input type="text" data-key="${p.key}" value="${p.default??''}"/></div>`;
+    }
+  });
+  const cad=j.cadence_label||j.cadence||'';
+  const cadCls=j.cadence||'';
+  const tipText=`#${j.order||'-'} · ${j.id} · ${j.desc||''}`;
+  el.innerHTML=`<label class="head"><input type="checkbox" class="pick" onchange="this.closest('.job').classList.toggle('on',this.checked)"/><span><div class="name"><span class="name-text">${escapeHtml(j.name)}</span><span class="badges">${cad?`<span class="badge ${cadCls}">${cad}</span>`:''}</span></div></span></label><div class="params">${params}</div>`;
+  bindJobNameTip(el.querySelector('.name-text'), tipText);
+  return el;
+}
+function clearPicks(){
+  document.querySelectorAll('#jobs .job').forEach(el=>{
+    const pick=el.querySelector('.pick');
+    if(pick){ pick.checked=false; }
+    el.classList.remove('on');
+  });
+}
+function selectDue(includeOptional){
+  if(!DUE||!DUE.pipeline){ alert('待办尚未加载，请先刷新检测'); return; }
+  const ids=new Set(DUE.pipeline||[]);
+  if(includeOptional){
+    (DUE.due||[]).filter(x=>x.optional).forEach(x=>ids.add(x.job_id));
+  }
+  clearPicks();
+  document.querySelectorAll('#jobs .job').forEach(el=>{
+    if(!ids.has(el.dataset.id)) return;
+    const pick=el.querySelector('.pick');
+    if(pick){ pick.checked=true; el.classList.add('on'); }
+  });
+  go('jobs', document.querySelector('.nav-btn[data-page=jobs]'));
+}
+async function runDuePipeline(){
+  selectDue(false);
+  await runSelected();
+}
+function collectSelected(){
+  const out=[];
+  document.querySelectorAll('#jobs .job').forEach(el=>{
+    const pick=el.querySelector('.pick'); if(!pick||!pick.checked) return;
+    const params={};
+    el.querySelectorAll('[data-key]').forEach(inp=>{
+      const k=inp.dataset.key;
+      if(inp.type==='radio'){ if(inp.checked) params[k]=inp.value; }
+      else params[k]=inp.value;
+    });
+    out.push({job_id:el.dataset.id, params, order:Number(el.dataset.order||ORDER_MAP[el.dataset.id]||999)});
+  });
+  out.sort((a,b)=>a.order-b.order || a.job_id.localeCompare(b.job_id));
+  return out;
+}
+async function runSelected(){
+  const selected=collectSelected();
+  if(!selected.length){ alert('请至少勾选一个任务'); return; }
+  const live=await refreshStatus();
+  if(live && (live.running || (live.batch&&live.batch.active))){
+    alert('已有批次在运行：'+(live.job_id||'')+'\n刷新后仍可在上方「本批次任务」中查看排队列表。');
+    return;
+  }
+  const btn=document.getElementById('runBtn'); btn.disabled=true; POLLING=true;
+  try{
+    const payload={ jobs: selected.map(x=>({job_id:x.job_id, params:x.params})) };
+    setStatus('提交批次 '+selected.length+' 个任务…','run');
+    const r=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const body=await r.json();
+    if(!r.ok){
+      setStatus(body.error||'启动失败','bad');
+      await loadDue();
+      return;
+    }
+    await pollUntilDone();
+    loadHist(); await loadDue(); loadDash();
+  } finally {
+    POLLING=false;
+    const st=await refreshStatus();
+    if(!(st&&(st.running||(st.batch&&st.batch.active))) && btn) btn.disabled=false;
+  }
+}
+function setStatus(t,c){ const s=document.getElementById('jobStatus'); s.className='status '+(c||''); s.textContent=t; }
+async function pollUntilDone(){
+  while(true){
+    const st=await refreshStatus();
+    if(!st){ await new Promise(r=>setTimeout(r,1000)); continue; }
+    const active=!!st.running || !!(st.batch&&st.batch.active);
+    if(!active){
+      if(st.message==='stopped by user') setStatus('已停止: '+(st.job_id||''),'bad');
+      else setStatus(st.ok?'批次完成: '+(st.job_id||''):'批次结束: '+(st.message||st.job_id||''), st.ok?'ok':'bad');
+      return st;
+    }
+    await new Promise(r=>setTimeout(r,800));
+  }
+}
+async function loadHist(){
+  const runs=await (await fetch('/api/runs?limit=50')).json();
+  if(!runs.length){ document.getElementById('histTable').textContent='暂无记录'; return; }
+  document.getElementById('histTable').innerHTML='<table><thead><tr><th>开始</th><th>任务</th><th>参数</th><th>状态</th><th>结束</th></tr></thead><tbody>'+
+    runs.map(r=>`<tr><td>${r.started_at||''}</td><td>${r.job_id}</td><td>${JSON.stringify(r.params||{})}</td><td><span class="chip ${r.ok?'ok':'bad'}">${r.ok?'成功':'失败'}</span></td><td>${r.finished_at||''}</td></tr>`).join('')+
+    '</tbody></table>';
+}
+async function loadCatalog(){
+  const cat=await (await fetch('/api/query/catalog')).json();
+  const sel=document.getElementById('dataset');
+  const cur=sel.value;
+  sel.innerHTML='';
+  const groups={};
+  cat.forEach(c=>{(groups[c.group]=groups[c.group]||[]).push(c)});
+  Object.keys(groups).forEach(g=>{
+    const og=document.createElement('optgroup'); og.label=g;
+    groups[g].forEach(c=>{ const o=document.createElement('option'); o.value=c.id; o.textContent=c.name; og.appendChild(o); });
+    sel.appendChild(og);
+  });
+  if(cur) sel.value=cur;
+}
+async function doQuery(){
+  const q=new URLSearchParams({
+    stock_id: document.getElementById('qSid').value,
+    start: document.getElementById('qStart').value,
+    end: document.getElementById('qEnd').value,
+    limit: document.getElementById('qLimit').value||'100',
+  });
+  const ds=document.getElementById('dataset').value;
+  const data=await (await fetch('/api/query/'+ds+'?'+q)).json();
+  if(data.error){ document.getElementById('queryResult').textContent=data.error; return; }
+  if(!data.rows||!data.rows.length){ document.getElementById('queryResult').textContent='无数据'; return; }
+  let html='<table><thead><tr>'+data.columns.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>';
+  data.rows.forEach(r=>{ html+='<tr>'+r.map(c=>'<td>'+(c??'')+'</td>').join('')+'</tr>'; });
+  html+='</tbody></table><p class="muted" style="font-size:11px;margin-top:8px">共 '+data.count+' 行</p>';
+  document.getElementById('queryResult').innerHTML=html;
+}
+loadDash();
+loadJobs().then(()=>refreshStatus());
+loadCatalog();
+// 全局轮询：刷新页面后仍能看到运行中任务、实时日志、禁用重复启动
+setInterval(async()=>{
+  if(POLLING) return; // runSelected 自己在密轮询
+  await refreshStatus();
+},1000);
+</script>
+</body>
+</html>

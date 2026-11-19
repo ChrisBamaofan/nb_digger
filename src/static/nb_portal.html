@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NB 门户 · 启停台</title>
+  <style>
+    :root, html[data-theme="dark"] {
+      --bg:#0e1218; --panel:#151b24; --card:#1a2330; --line:#2a3545; --text:#e8eef6;
+      --muted:#8b9bb0; --acc:#3b9eff; --ok:#3ecf8e; --bad:#f07178; --warn:#e6b450; --chip:#243044;
+      --log:#0b1016; --hintbg:#172033; --hintbd:#35507a; --hintfg:#a9c4e8; --nav:#1e3a5f;
+    }
+    html[data-theme="light"] {
+      --bg:#e4e7ec; --panel:#eceff3; --card:#e8ebf0; --line:#c5ccd6; --text:#1a2330;
+      --muted:#5a6a7c; --acc:#1f6feb; --ok:#1a7f4b; --bad:#c62828; --warn:#9a6b00; --chip:#dce1e8;
+      --log:#dde2e9; --hintbg:#dce6f4; --hintbd:#a8bfd9; --hintfg:#2a4d7a; --nav:#d4e2f5;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+    .topbar{display:flex;align-items:center;gap:16px;height:56px;padding:0 18px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+    .brand{font-weight:700;font-size:15px}.brand span{color:var(--muted);font-weight:500;font-size:12px;margin-left:8px}
+    .nav{display:flex;gap:4px;flex:1}
+    .nav a,.nav-btn{background:0;border:0;color:var(--muted);padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;text-decoration:none;display:inline-block}
+    .nav a:hover,.nav-btn:hover{background:var(--chip);color:var(--text)}
+    .nav a.active,.nav-btn.active{background:var(--nav);color:var(--text)}
+    .theme-btn{border:1px solid var(--line);background:var(--chip);color:var(--text);border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600}
+    .content{padding:16px 20px 40px;max-width:1280px;margin:0 auto}
+    .hint{background:var(--hintbg);border:1px dashed var(--hintbd);color:var(--hintfg);padding:10px 12px;border-radius:8px;font-size:12px;margin-bottom:14px}
+    .grid{display:grid;gap:12px}.grid-svcs{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.grid-2{grid-template-columns:1fr 1fr}
+    @media(max-width:980px){.grid-2{grid-template-columns:1fr}}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+    .card h3{margin:0 0 8px;font-size:14px}
+    .meta{color:var(--muted);font-size:11px;margin-bottom:10px}
+    .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--muted);vertical-align:middle}
+    .dot.on{background:var(--ok)}.dot.start{background:var(--warn)}.dot.off{background:var(--bad)}
+    .state{font-size:12px;font-weight:600}
+    .state.on{color:var(--ok)}.state.start{color:var(--warn)}.state.off{color:var(--muted)}
+    .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+    .btn.danger{background:var(--bad)}
+    pre.log{margin:0;height:220px;overflow:auto;background:var(--log);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:11px;line-height:1.45;color:var(--muted);white-space:pre-wrap}
+    .preview-wrap{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--log);min-height:480px}
+    .preview-wrap iframe{width:100%;height:560px;border:0;background:#fff}
+    .preview-mask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);color:#fff;font-size:13px;padding:20px;text-align:center}
+    .preview-mask.hidden{display:none}
+    .tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+    .tab{background:var(--chip);border:1px solid var(--line);color:var(--muted);padding:5px 10px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600}
+    .tab.active{color:var(--text);border-color:var(--acc);background:var(--nav)}
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">NB 门户<span>启停 · 跳转 · 预览</span></div>
+  <nav class="nav">
+    <a href="http://127.0.0.1:5173/" target="_blank" rel="noopener">行情站</a>
+    <a href="http://127.0.0.1:8765/" target="_blank" rel="noopener">数据中台</a>
+    <a href="/" class="active">启停台</a>
+  </nav>
+  <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">夜间</button>
+</header>
+
+<div class="content">
+  <div class="hint">本页常驻于 :8700。点启动 <b>nb_stock_api</b> 会先自动拉起 <b>Redis(:6379)</b>，再起 Java。停止 API 默认不关 Redis（可单独停）。API 首次启动较慢，以端口就绪为准。</div>
+
+  <div class="grid grid-svcs" id="svcCards"></div>
+
+  <div class="grid grid-2" style="margin-top:12px">
+    <div class="card">
+      <h3>服务日志</h3>
+      <div class="tabs" id="logTabs"></div>
+      <pre class="log" id="svcLog">选择服务查看日志…</pre>
+    </div>
+    <div class="card">
+      <h3>行情站首页预览</h3>
+      <div class="meta">嵌入 http://127.0.0.1:5173/ · 未启动时显示提示</div>
+      <div class="preview-wrap">
+        <iframe id="webFrame" title="nb_stock_web"></iframe>
+        <div class="preview-mask" id="webMask">行情站未启动。请先点「启动」nb_stock_web。</div>
+      </div>
+      <div class="row">
+        <button class="btn ghost" onclick="refreshPreview()">刷新预览</button>
+        <a class="btn ghost" href="http://127.0.0.1:5173/" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">新标签打开行情站</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let SERVICES = [];
+let logSid = 'web';
+let busy = {};
+
+function toggleTheme(){
+  const html = document.documentElement;
+  const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  html.setAttribute('data-theme', next);
+  document.getElementById('themeBtn').textContent = next === 'dark' ? '夜间' : '日间';
+}
+
+function stateClass(s){
+  if(s === 'running') return 'on';
+  if(s === 'starting') return 'start';
+  return 'off';
+}
+function stateLabel(s){
+  if(s === 'running') return '运行中';
+  if(s === 'starting') return '启动中';
+  return '已停止';
+}
+
+function renderCards(){
+  const root = document.getElementById('svcCards');
+  root.innerHTML = SERVICES.map(s => {
+    const sc = stateClass(s.state);
+    const disabled = !!busy[s.id];
+    return `<div class="card" data-id="${s.id}">
+      <h3><span class="dot ${sc}"></span>${s.name}</h3>
+      <div class="meta">:${s.port} · pid ${s.pid||'-'} · ${s.started_at||'-'}</div>
+      <div class="state ${sc}">${stateLabel(s.state)}${s.message ? ' · '+s.message : ''}</div>
+      <div class="row">
+        <button class="btn" ${disabled||s.state==='running'||s.state==='starting'?'disabled':''} onclick="doStart('${s.id}')">启动</button>
+        <button class="btn danger" ${disabled||s.state==='stopped'?'disabled':''} onclick="doStop('${s.id}')">停止</button>
+        <a class="btn ghost" href="${s.url}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">打开</a>
+        <button class="btn ghost" onclick="selectLog('${s.id}')">看日志</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  const tabs = document.getElementById('logTabs');
+  tabs.innerHTML = SERVICES.map(s =>
+    `<button class="tab ${s.id===logSid?'active':''}" onclick="selectLog('${s.id}')">${s.name}</button>`
+  ).join('');
+}
+
+async function refresh(){
+  try{
+    const data = await (await fetch('/api/services')).json();
+    SERVICES = data.services || [];
+    // preserve last action message briefly if present on cards — status API doesn't include message; ok
+    renderCards();
+    updatePreview();
+  }catch(e){
+    console.error(e);
+  }
+}
+
+async function doStart(id){
+  busy[id]=true; renderCards();
+  try{
+    const r = await (await fetch('/api/services/'+id+'/start',{method:'POST'})).json();
+    if(r.error) alert(r.error);
+    logSid = id; await loadLog();
+  }finally{
+    busy[id]=false; await refresh();
+  }
+}
+
+async function doStop(id){
+  if(!confirm('确认停止 '+id+' ?')) return;
+  busy[id]=true; renderCards();
+  try{
+    const r = await (await fetch('/api/services/'+id+'/stop',{method:'POST'})).json();
+    if(r.error) alert(r.error);
+    logSid = id; await loadLog();
+  }finally{
+    busy[id]=false; await refresh();
+  }
+}
+
+async function selectLog(id){
+  logSid = id;
+  renderCards();
+  await loadLog();
+}
+
+async function loadLog(){
+  try{
+    const data = await (await fetch('/api/services/'+logSid+'/log?tail=120')).json();
+    document.getElementById('svcLog').textContent = data.log || '(空日志)';
+  }catch(e){
+    document.getElementById('svcLog').textContent = String(e);
+  }
+}
+
+function updatePreview(){
+  const web = SERVICES.find(s => s.id === 'web');
+  const mask = document.getElementById('webMask');
+  const frame = document.getElementById('webFrame');
+  if(web && web.listening){
+    mask.classList.add('hidden');
+    if(!frame.src || frame.dataset.loaded !== '1'){
+      frame.src = web.url;
+      frame.dataset.loaded = '1';
+    }
+  } else {
+    mask.classList.remove('hidden');
+    frame.removeAttribute('src');
+    frame.dataset.loaded = '0';
+  }
+}
+
+function refreshPreview(){
+  const frame = document.getElementById('webFrame');
+  const web = SERVICES.find(s => s.id === 'web');
+  if(web && web.listening){
+    frame.src = web.url + (web.url.includes('?')?'&':'?') + '_t=' + Date.now();
+    frame.dataset.loaded = '1';
+    document.getElementById('webMask').classList.add('hidden');
+  } else {
+    updatePreview();
+  }
+}
+
+refresh();
+loadLog();
+setInterval(refresh, 3000);
+setInterval(loadLog, 4000);
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+﻿stock_id,is_count,bs_count,cfs_count,has_is_latest,has_bs_latest,has_cfs_latest,missing_latest,misaligned_top5,missing_periods_count,missing_periods_sample
+000016,113,73,83,False,False,False,"is,bs,cfs","19941231缺bs,cfs; 19950630缺bs,cfs; 19951231缺bs,cfs; 19960630缺bs,cfs; 19961231缺bs,cfs",26,"20000331,20000930,20010331,20010930,20260930"
+002731,51,49,51,False,False,False,"is,bs,cfs",20130930缺bs; 20140331缺bs,4,"20251231,20260331,20260630,20260930"
+301139,31,29,31,False,False,False,"is,bs,cfs",20210331缺bs; 20210930缺bs,1,20260930
+688235,27,26,27,False,False,False,"is,bs,cfs",20210331缺bs,1,20260930
+688347,18,18,18,False,False,False,"is,bs,cfs",,1,20260930
+688613,29,27,29,False,False,False,"is,bs,cfs",20200331缺bs; 20200930缺bs,1,20260930
+688981,64,61,64,False,False,False,"is,bs,cfs",20190331缺bs; 20190630缺bs; 20190930缺bs,1,20260930

@@ -1,0 +1,6 @@
+{
+  "api_base": "http://127.0.0.1:8083",
+  "aggregate_timeout_sec": 7200,
+  "host": "127.0.0.1",
+  "port": 8765
+}

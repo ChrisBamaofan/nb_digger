@@ -1,0 +1,2 @@
+cd D:\nb_workspace\nb_digger\src
+..\.venv\Scripts\python.exe -u nb_portal.py

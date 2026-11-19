@@ -1,0 +1,35 @@
+# C 端容量摸界 — 自动化验收标准与阶梯（可改，勿把“能通”当合格）
+
+# 与当前 Locust Host 一致（你截图是 8083；若仍用 8082 请改回）
+host: "http://127.0.0.1:8083"
+user_class: "MixedUser"
+spawn_rate: 20
+# 每一档升满后的稳态时长（摸顶可略缩短；要正式边界建议仍用 180）
+steady_seconds: 120
+# 升满后额外等待再开始计入（秒）
+warmup_after_spawn_seconds: 20
+
+# 合格线（Aggregated）
+slo:
+  max_fail_ratio: 0.01      # < 1%
+  max_median_ms: 200
+  max_p95_ms: 500
+
+# 优秀线（仅报告，不作为停测条件）
+slo_excellent:
+  max_fail_ratio: 0.005
+  max_median_ms: 100
+  max_p95_ms: 300
+
+# Redis R1 后：300 仍优秀，从 300 起往上摸顶；首次不合格停，上一档=边界
+user_ladder:
+  - 300
+  - 400
+  - 500
+  - 600
+  - 700
+  - 800
+
+# Locust 进程
+locustfile: "locustfile.py"
+headless: true

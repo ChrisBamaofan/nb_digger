@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>数据中台 · 原型 v0.2</title>
+  <style>
+    :root, html[data-theme="dark"] {
+      --bg: #0e1218;
+      --panel: #151b24;
+      --card: #1a2330;
+      --line: #2a3545;
+      --text: #e8eef6;
+      --muted: #8b9bb0;
+      --acc: #3b9eff;
+      --ok: #3ecf8e;
+      --warn: #e6b35a;
+      --bad: #f07178;
+      --chip: #243044;
+      --log-bg: #0b1016;
+      --hint-bg: #172033;
+      --hint-bd: #35507a;
+      --hint-fg: #a9c4e8;
+      --nav-active: #1e3a5f;
+      --shadow: rgba(0,0,0,.35);
+    }
+    html[data-theme="light"] {
+      --bg: #f3f5f8;
+      --panel: #ffffff;
+      --card: #ffffff;
+      --line: #d8dee8;
+      --text: #1a2330;
+      --muted: #667789;
+      --acc: #1f6feb;
+      --ok: #1a7f4b;
+      --warn: #b58000;
+      --bad: #c62828;
+      --chip: #eef2f7;
+      --log-bg: #f7f9fc;
+      --hint-bg: #eef5ff;
+      --hint-bd: #b7d0f5;
+      --hint-fg: #2a4d7a;
+      --nav-active: #e7f1ff;
+      --shadow: rgba(20,40,80,.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .topbar {
+      display: flex; align-items: center; gap: 18px;
+      padding: 0 18px; height: 56px;
+      background: var(--panel); border-bottom: 1px solid var(--line);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .brand { font-weight: 700; font-size: 15px; white-space: nowrap; }
+    .brand span { color: var(--muted); font-weight: 500; font-size: 12px; margin-left: 8px; }
+    .nav { display: flex; gap: 4px; flex: 1; }
+    .nav-btn {
+      background: transparent; border: 0; color: var(--muted);
+      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+    }
+    .nav-btn:hover { color: var(--text); background: var(--chip); }
+    .nav-btn.active { color: var(--text); background: var(--nav-active); }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .theme-btn, .badge {
+      border: 1px solid var(--line); background: var(--chip); color: var(--muted);
+      border-radius: 999px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+    }
+    .theme-btn { font-weight: 600; color: var(--text); }
+    .content { padding: 16px 20px 40px; max-width: 1280px; margin: 0 auto; }
+    .hint {
+      background: var(--hint-bg); border: 1px dashed var(--hint-bd); color: var(--hint-fg);
+      padding: 10px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 14px;
+    }
+    .page { display: none; }
+    .page.active { display: block; }
+    .grid { display: grid; gap: 12px; }
+    .grid-4 { grid-template-columns: repeat(4, 1fr); }
+    .grid-2 { grid-template-columns: 1.05fr 1fr; }
+    @media (max-width: 980px) {
+      .grid-4, .grid-2 { grid-template-columns: 1fr; }
+      .nav { overflow-x: auto; }
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 10px; padding: 14px;
+      box-shadow: 0 1px 0 var(--shadow);
+    }
+    .card h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
+    .metric .v { font-size: 22px; font-weight: 700; }
+    .metric .l { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .metric .sub { margin-top: 8px; font-size: 11px; color: var(--ok); }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+    .tab {
+      background: var(--chip); border: 1px solid var(--line); color: var(--muted);
+      padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 600;
+    }
+    .tab.active { color: var(--text); border-color: var(--acc); background: var(--nav-active); }
+    .group-title {
+      color: var(--muted); font-size: 11px; margin: 12px 0 6px; letter-spacing: .4px;
+    }
+    .job {
+      border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
+    }
+    .job label.head { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+    .job .name { font-size: 13px; font-weight: 600; }
+    .job .meta { color: var(--muted); font-size: 11px; margin-top: 2px; line-height: 1.4; }
+    .params { display: none; margin-top: 8px; padding-left: 22px; }
+    .job.on .params { display: block; }
+    .mode {
+      display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+    }
+    .mode label {
+      padding: 5px 12px; font-size: 12px; cursor: pointer; color: var(--muted); background: transparent;
+    }
+    .mode input { display: none; }
+    .mode input:checked + span {
+      background: var(--nav-active); color: var(--text); font-weight: 600;
+    }
+    .mode label span { display: inline-block; padding: 5px 12px; }
+    .param-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; font-size: 12px; }
+    .btn {
+      background: var(--acc); color: #fff; border: 0; border-radius: 8px;
+      padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+    .row-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+    .status { font-size: 12px; color: var(--muted); }
+    pre.log {
+      margin: 0; height: 460px; overflow: auto; background: var(--log-bg);
+      border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+      font-size: 11px; line-height: 1.45; color: var(--muted); white-space: pre-wrap;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: end; }
+    .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+    input[type=text], select {
+      background: var(--log-bg); border: 1px solid var(--line); color: var(--text);
+      border-radius: 6px; padding: 6px 8px; min-width: 140px; font-size: 12px;
+    }
+    .chip {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      background: var(--chip); color: var(--muted); font-size: 11px;
+    }
+    .chip.ok { color: var(--ok); }
+    .chip.bad { color: var(--bad); }
+    .muted { color: var(--muted); }
+    .proto-note {
+      position: fixed; right: 14px; bottom: 14px; z-index: 20;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+      padding: 10px 12px; font-size: 11px; color: var(--muted); max-width: 270px;
+      box-shadow: 0 8px 24px var(--shadow);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">NB 数据中台<span>原型 v0.2</span></div>
+    <nav class="nav">
+      <button class="nav-btn active" data-page="dash" onclick="go('dash', this)">总览</button>
+      <button class="nav-btn" data-page="jobs" onclick="go('jobs', this)">任务调度</button>
+      <button class="nav-btn" data-page="query" onclick="go('query', this)">数据中心</button>
+      <button class="nav-btn" data-page="dict" onclick="go('dict', this)">数据字典</button>
+    </nav>
+    <div class="top-actions">
+      <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">夜间</button>
+      <span class="badge">原型示意 · 无真实接口</span>
+    </div>
+  </header>
+
+  <div class="content">
+    <!-- DASH -->
+    <section class="page active" id="page-dash">
+      <div class="hint">顶栏切换模块；当前为总览：看新鲜度与最近任务，具体操作进「任务调度 / 数据中心」。</div>
+      <div class="grid grid-4">
+        <div class="card metric"><div class="l">日线 raw 最新</div><div class="v">2026-11-06</div><div class="sub">stock_bar_raw</div></div>
+        <div class="card metric"><div class="l">周线聚合最新</div><div class="v">2026-11-06</div><div class="sub">Java aggregate-week</div></div>
+        <div class="card metric"><div class="l">每日指标最新</div><div class="v">2026-11-06</div><div class="sub">含股息率 dv_ttm</div></div>
+        <div class="card metric"><div class="l">今日任务</div><div class="v">4/4</div><div class="sub">全部成功</div></div>
+      </div>
+      <div class="grid grid-2" style="margin-top:12px">
+        <div class="card">
+          <h3>最近运行</h3>
+          <table>
+            <thead><tr><th>时间</th><th>任务</th><th>模式</th><th>状态</th></tr></thead>
+            <tbody>
+              <tr><td>17:21</td><td>dig_daily_basic</td><td>增量</td><td><span class="chip ok">成功</span></td></tr>
+              <tr><td>16:40</td><td>aggregate week</td><td>增量</td><td><span class="chip ok">成功</span></td></tr>
+              <tr><td>16:02</td><td>dig_day_raw</td><td>增量</td><td><span class="chip ok">成功</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>快捷入口</h3>
+          <p class="muted" style="font-size:12px;line-height:1.6;margin:0 0 12px">采集与聚合都在「任务调度」；查日/周/月/季/年行情去「数据中心」。</p>
+          <div class="row-actions">
+            <button class="btn" onclick="go('jobs')">去任务调度</button>
+            <button class="btn ghost" onclick="go('query')">打开数据中心</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- JOBS -->
+    <section class="page" id="page-jobs">
+      <div class="hint">
+        拉取任务默认只需选 <b>增量 / 全量</b>（不必再算日期）。
+        下方增加 <b>周期聚合</b>：直接调 nb-stock-api（week/month/quarter/year），无需切到 Java IDE。
+      </div>
+      <div class="tabs" id="jobTabs">
+        <button class="tab active" onclick="jobTab('run', this)">立即执行</button>
+        <button class="tab" onclick="jobTab('hist', this)">运行历史</button>
+        <button class="tab" onclick="jobTab('cron', this)">定时计划</button>
+      </div>
+
+      <div id="job-run" class="grid grid-2">
+        <div class="card">
+          <h3>可选任务</h3>
+
+          <div class="group-title">行情采集（Python / digger → MySQL）</div>
+          <div class="job on" data-id="dig_daily_basic">
+            <label class="head">
+              <input type="checkbox" checked onchange="togJob(this)" />
+              <span>
+                <div class="name">每日指标 daily_basic（含股息率）</div>
+                <div class="meta">dig_daily_basic · pe/pb/dv_ttm → stock_daily_basic</div>
+              </span>
+            </label>
+            <div class="params">
+              <div class="param-row">
+                <span class="muted">拉取模式</span>
+                <div class="mode">
+                  <label><input type="radio" name="m_basic" value="incr" checked /><span>增量</span></label>
+                  <label><input type="radio" name="m_basic" value="full" /><span>全量</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="job" data-id="dig_day_raw">
+            <label class="head">
+              <input type="checkbox" onchange="togJob(this)" />
+              <span>
+                <div class="name">日线不复权</div>
+                <div class="meta">dig_day_raw · stock_bar_raw day/raw</div>
+              </span>
+            </label>
+            <div class="params">
+              <div class="param-row">
+                <span class="muted">拉取模式</span>
+                <div class="mode">
+                  <label><input type="radio" name="m_day" value="incr" checked /><span>增量</span></label>
+                  <label><input type="radio" name="m_day" value="full" /><span>全量</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="job" data-id="dig_adj_factor">
+            <label class="head">
+              <input type="checkbox" onchange="togJob(this)" />
+              <span>
+                <div class="name">复权因子</div>
+                <div class="meta">dig_adj_factor · stock_adj_factor</div>
+              </span>
+            </label>
+            <div class="params">
+              <div class="param-row">
+                <span class="muted">拉取模式</span>
+                <div class="mode">
+                  <label><input type="radio" name="m_adj" value="incr" checked /><span>增量</span></label>
+                  <label><input type="radio" name="m_adj" value="full" /><span>全量</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="group-title">周期聚合（HTTP → nb-stock-api）</div>
+          <div class="job" data-id="agg_week">
+            <label class="head">
+              <input type="checkbox" onchange="togJob(this)" />
+              <span>
+                <div class="name">聚合周线</div>
+                <div class="meta">GET /market-bar/aggregate-week?fullHistory=…</div>
+              </span>
+            </label>
+            <div class="params">
+              <div class="param-row">
+                <span class="muted">聚合模式</span>
+                <div class="mode">
+                  <label><input type="radio" name="m_w" value="incr" checked /><span>增量</span></label>
+                  <label><input type="radio" name="m_w" value="full" /><span>全量重算</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="job" data-id="agg_month">
+            <label class="head">
+              <input type="checkbox" onchange="togJob(this)" />
+              <span>
+                <div class="name">聚合月线</div>
+                <div class="meta">GET /market-bar/aggregate-period?scope=month</div>
+              </span>
+            </label>
+            <div class="params">
+              <div class="param-row">
+                <span class="muted">聚合模式</span>
+                <div class="mode">
+                  <label><input type="radio" name="m_mo" value="incr" checked /><span>增量</span></label>
+                  <label><input type="radio" name="m_mo" value="full" /><span>全量重算</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="job" data-id="agg_quarter">
+            <label class="head">
+              <input type="checkbox" onchange="togJob(this)" />
+              <span>
+                <div class="name">聚合季线</div>
+                <div class="meta">GET /market-bar/aggregate-period?scope=quarter</div>
+              </span>
+            </label>
+            <div class="params">
+              <div class="param-row">
+                <span class="muted">聚合模式</span>
+                <div class="mode">
+                  <label><input type="radio" name="m_q" value="incr" checked /><span>增量</span></label>
+                  <label><input type="radio" name="m_q" value="full" /><span>全量重算</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="job" data-id="agg_year">
+            <label class="head">
+              <input type="checkbox" onchange="togJob(this)" />
+              <span>
+                <div class="name">聚合年线</div>
+                <div class="meta">GET /market-bar/aggregate-period?scope=year</div>
+              </span>
+            </label>
+            <div class="params">
+              <div class="param-row">
+                <span class="muted">聚合模式</span>
+                <div class="mode">
+                  <label><input type="radio" name="m_y" value="incr" checked /><span>增量</span></label>
+                  <label><input type="radio" name="m_y" value="full" /><span>全量重算</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="group-title">财报 / 校验</div>
+          <div class="job" data-id="dig_finance">
+            <label class="head">
+              <input type="checkbox" onchange="togJob(this)" />
+              <span>
+                <div class="name">财报智能增量</div>
+                <div class="meta">默认目标期 20260930（可后续加报告期下拉）</div>
+              </span>
+            </label>
+          </div>
+
+          <div class="row-actions">
+            <button class="btn" onclick="fakeRun()">运行选中任务</button>
+            <span class="status" id="jobStatus">空闲</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>运行日志</h3>
+          <pre class="log" id="jobLog">等待任务…</pre>
+        </div>
+      </div>
+
+      <div id="job-hist" class="card" style="display:none">
+        <h3>运行历史（示意）</h3>
+        <table>
+          <thead><tr><th>run_id</th><th>任务</th><th>模式</th><th>状态</th><th>开始</th><th>结束</th></tr></thead>
+          <tbody>
+            <tr><td>r_1021</td><td>dig_daily_basic</td><td>增量</td><td><span class="chip ok">成功</span></td><td>17:21:07</td><td>17:21:16</td></tr>
+            <tr><td>r_1020</td><td>aggregate-week</td><td>增量</td><td><span class="chip ok">成功</span></td><td>16:40:01</td><td>16:55:22</td></tr>
+            <tr><td>r_1018</td><td>aggregate-year</td><td>全量</td><td><span class="chip bad">失败</span></td><td>12:01:00</td><td>12:01:03</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="job-cron" class="card" style="display:none">
+        <h3>定时计划（示意 · 后期）</h3>
+        <table>
+          <thead><tr><th>启用</th><th>任务链</th><th>Cron</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><input type="checkbox" checked disabled /></td><td>day_raw → adj → daily_basic → week/month…</td><td>35 15 * * 1-5</td><td>交易日收盘后串行</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- DATA CENTER -->
+    <section class="page" id="page-query">
+      <div class="hint">
+        「数据中心」可查：每日指标、复权因子、财报，以及 <b>日 / 周 / 月 / 季 / 年</b> 行情（stock_bar_raw 各 scope）。
+      </div>
+      <div class="card">
+        <div class="filters">
+          <label>数据集
+            <select id="dataset" onchange="switchDataset()">
+              <optgroup label="行情（bar）">
+                <option value="bar_day">日线 raw</option>
+                <option value="bar_week">周线</option>
+                <option value="bar_month">月线</option>
+                <option value="bar_quarter">季线</option>
+                <option value="bar_year">年线</option>
+              </optgroup>
+              <optgroup label="指标 / 因子">
+                <option value="daily_basic" selected>每日指标 daily_basic（股息率/估值）</option>
+                <option value="adj">复权因子</option>
+              </optgroup>
+              <optgroup label="财报">
+                <option value="finance">财报（TD · 示意）</option>
+              </optgroup>
+            </select>
+          </label>
+          <label>股票代码
+            <input type="text" id="qSid" value="600519" />
+          </label>
+          <label>开始日
+            <input type="text" value="2024-01-01" />
+          </label>
+          <label>结束日
+            <input type="text" value="2026-11-06" />
+          </label>
+          <label>Limit
+            <input type="text" value="100" style="min-width:80px" />
+          </label>
+          <button class="btn" onclick="fakeQuery()">查询</button>
+          <button class="btn ghost">导出 CSV</button>
+        </div>
+        <div id="queryResult"></div>
+      </div>
+    </section>
+
+    <!-- DICT -->
+    <section class="page" id="page-dict">
+      <div class="hint">只读说明：表、字段、来源、谁负责更新（采集 / Java 聚合）。</div>
+      <div class="card">
+        <h3>数据字典（示意）</h3>
+        <table>
+          <thead><tr><th>数据集</th><th>存储</th><th>更新方式</th><th>关键字段</th></tr></thead>
+          <tbody>
+            <tr><td>bar_day</td><td>MySQL stock_bar_raw day</td><td>任务：dig_day_raw</td><td>OHLCV</td></tr>
+            <tr><td>bar_week/month/quarter/year</td><td>MySQL stock_bar_raw</td><td>任务：调 nb-stock-api 聚合</td><td>OHLCV qfq</td></tr>
+            <tr><td>daily_basic</td><td>MySQL stock_daily_basic</td><td>任务：dig_daily_basic</td><td>pe/pb/dv_ttm</td></tr>
+            <tr><td>adj_factor</td><td>MySQL stock_adj_factor</td><td>任务：dig_adj_factor</td><td>adj_factor</td></tr>
+            <tr><td>finance_*</td><td>TDengine</td><td>任务：财报增量</td><td>报告期科目</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="proto-note">
+    <b>v0.2 已按你的意见改</b><br/>
+    · 主菜单上置<br/>
+    · 调度参数改为增量/全量<br/>
+    · 增加 Java 聚合任务<br/>
+    · 数据中心含日周月季年<br/>
+    · 右上角日间/夜间切换<br/><br/>
+    满意回复「按此实现」
+  </div>
+
+<script>
+const titles = { dash:'总览', jobs:'任务调度', query:'数据中心', dict:'数据字典' };
+
+function go(page, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  if (el) el.classList.add('active');
+  else {
+    const btn = document.querySelector('.nav-btn[data-page="'+page+'"]');
+    if (btn) btn.classList.add('active');
+  }
+  if (page === 'query') switchDataset();
+}
+
+function toggleTheme() {
+  const html = document.documentElement;
+  const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  html.setAttribute('data-theme', next);
+  document.getElementById('themeBtn').textContent = next === 'dark' ? '夜间' : '日间';
+}
+
+function togJob(cb) {
+  cb.closest('.job').classList.toggle('on', cb.checked);
+}
+
+function jobTab(name, el) {
+  document.querySelectorAll('#jobTabs .tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('job-run').style.display = name === 'run' ? 'grid' : 'none';
+  document.getElementById('job-hist').style.display = name === 'hist' ? 'block' : 'none';
+  document.getElementById('job-cron').style.display = name === 'cron' ? 'block' : 'none';
+}
+
+function fakeRun() {
+  const log = document.getElementById('jobLog');
+  const st = document.getElementById('jobStatus');
+  st.textContent = '运行中…';
+  log.textContent = [
+    '=== pipeline demo ===',
+    '1) dig_day_raw mode=增量',
+    '2) dig_adj_factor mode=增量',
+    '3) dig_daily_basic mode=增量  → MySQL OK',
+    '4) HTTP GET http://127.0.0.1:8082/market-bar/aggregate-week?fullHistory=false',
+    '   ← nb-stock-api 聚合周线完成',
+    '5) HTTP GET .../aggregate-period?scope=month&fullHistory=false',
+    '=== done OK ===',
+  ].join('\n');
+  setTimeout(() => { st.textContent = '完成（示意）'; }, 300);
+}
+
+const tables = {
+  daily_basic: {
+    head: ['stock_id','trade_date','pe_ttm','pb','dv_ttm','total_mv'],
+    rows: [
+      ['600519','2026-11-06','28.1','9.2','1.85','2.1e8'],
+      ['000001','2026-11-06','6.4','0.71','4.12','2.5e6'],
+      ['603165','2026-11-06','14.0','1.61','17.06','1.8e5'],
+    ],
+  },
+  bar_day: {
+    head: ['stock_id','scope','trade_date','open','high','low','close','volume'],
+    rows: [
+      ['600519','day','2026-11-06','1680','1695','1672','1688','2.1e6'],
+      ['600519','day','2026-11-05','1675','1688','1669','1680','1.8e6'],
+    ],
+  },
+  bar_week: {
+    head: ['stock_id','scope','trade_date','open','high','low','close','volume'],
+    rows: [
+      ['600519','week','2026-10-31','1650','1710','1640','1688','9.5e6'],
+      ['600519','week','2026-10-24','1620','1668','1611','1652','8.2e6'],
+    ],
+  },
+  bar_month: {
+    head: ['stock_id','scope','trade_date','open','high','low','close'],
+    rows: [
+      ['600519','month','2026-10-31','1588','1710','1550','1688'],
+      ['600519','month','2026-09-30','1520','1610','1490','1580'],
+    ],
+  },
+  bar_quarter: {
+    head: ['stock_id','scope','trade_date','open','high','low','close'],
+    rows: [
+      ['600519','quarter','2026-09-30','1480','1710','1450','1580'],
+      ['600519','quarter','2026-06-30','1420','1550','1400','1495'],
+    ],
+  },
+  bar_year: {
+    head: ['stock_id','scope','trade_date','open','high','low','close'],
+    rows: [
+      ['600519','year','2025-12-31','1200','1800','1180','1680'],
+      ['600519','year','2024-12-31','1100','1450','1050','1220'],
+    ],
+  },
+  adj: {
+    head: ['stock_id','trade_date','adj_factor'],
+    rows: [['600519','2026-11-06','118.23'],['600519','2026-11-05','118.23']],
+  },
+  finance: {
+    head: ['stock_id','end_date','total_revenue','n_income','table'],
+    rows: [['600519','20260930','1.12e11','4.8e10','IS']],
+  },
+};
+
+function switchDataset() {
+  const ds = document.getElementById('dataset').value;
+  const t = tables[ds];
+  let html = '<table><thead><tr>' + t.head.map(h => '<th>'+h+'</th>').join('') + '</tr></thead><tbody>';
+  t.rows.forEach(r => { html += '<tr>' + r.map(c => '<td>'+c+'</td>').join('') + '</tr>'; });
+  html += '</tbody></table>';
+  html += '<p class="muted" style="font-size:11px;margin:8px 0 0">示意数据 · 正式版 /api/query/' + ds + '</p>';
+  document.getElementById('queryResult').innerHTML = html;
+}
+function fakeQuery() { switchDataset(); }
+switchDataset();
+</script>
+</body>
+</html>

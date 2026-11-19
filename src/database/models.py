@@ -1,7 +1,42 @@
-from sqlalchemy import Column, Integer, String, TIMESTAMP, BigInteger, Numeric,Boolean
+from sqlalchemy import Column, Integer, BigInteger, String, TIMESTAMP, Date, Numeric, Boolean
 from sqlalchemy.ext.declarative import declarative_base
 
 Base = declarative_base()
+
+
+class StockBarRaw(Base):
+    """行情K线：day=不复权权威；week=前复权聚合(由 Java 写入)"""
+    __tablename__ = 'stock_bar_raw'
+
+    pid = Column(BigInteger, primary_key=True, autoincrement=True)
+    stock_id = Column(String(30), nullable=False)
+    trade_date = Column(TIMESTAMP, nullable=False)
+    scope_type = Column(String(10), nullable=False, default='day')
+    price_type = Column(String(10), nullable=False, default='raw')
+    amount = Column(BigInteger, nullable=False, default=0)
+    volume = Column(BigInteger, nullable=False, default=0)
+    start_price = Column(Numeric(15, 6), nullable=False, default=0)
+    end_price = Column(Numeric(15, 6), nullable=False, default=0)
+    high_price = Column(Numeric(15, 6), nullable=False, default=0)
+    low_price = Column(Numeric(15, 6), nullable=False, default=0)
+    change_price = Column(Numeric(15, 6), nullable=False, default=0)
+    change_percent = Column(Numeric(15, 6), nullable=False, default=0)
+    turnover_ratio = Column(Numeric(15, 6), nullable=False, default=0)
+    create_time = Column(TIMESTAMP, nullable=False, server_default='CURRENT_TIMESTAMP')
+    create_user = Column(String(100), nullable=False, default='system')
+
+
+class StockAdjFactor(Base):
+    """复权因子(日频)"""
+    __tablename__ = 'stock_adj_factor'
+
+    pid = Column(BigInteger, primary_key=True, autoincrement=True)
+    stock_id = Column(String(30), nullable=False)
+    trade_date = Column(Date, nullable=False)
+    adj_factor = Column(Numeric(20, 10), nullable=False)
+    source = Column(String(20), nullable=False, default='tushare')
+    updated_at = Column(TIMESTAMP, nullable=False, server_default='CURRENT_TIMESTAMP')
+
 
 class StockDaily(Base):
     """对应stock_per_day_final表的ORM模型"""
@@ -46,7 +81,9 @@ class StockBasicInfo(Base):
     industry = Column(String(100), nullable=True, comment='行业')
     is_retired = Column(Boolean,nullable=False, default=0.0, comment='是否退市')
     is_new = Column(Boolean,nullable=False, default=0.0, comment='是否新上市')
-    
+    is_st = Column(Boolean, nullable=False, default=0, comment='是否ST/*ST等风险警示')
+    st_type = Column(String(32), nullable=True, comment='ST类型（如ST/*ST）')
+
     fullname = Column(String(50), nullable=True, comment='股票全称')
     enname = Column(String(50), nullable=True, comment='英文全称')
     cnspell = Column(String(50), nullable=True, comment='拼音缩写')

@@ -205,7 +205,13 @@ class TushareService:
         }
         try:
             freq = freq_map[period]
-            adj = adjust if freq == 'D' else None
+            # 日线：qfq/hfq/None(不复权)；周月 pro_bar 复权无效，强制 None
+            if freq != 'D':
+                adj = None
+            elif adjust in (None, '', 'none', 'raw'):
+                adj = None
+            else:
+                adj = adjust
             print(f"pro_bar: {symbol} freq={freq} adj={adj} {start_date}~{end_date}")
 
             df = ts.pro_bar(
@@ -275,6 +281,65 @@ class TushareService:
 
         except Exception as e:
             logger.error(f"Tushare pro_bar 获取{symbol}行情失败: {e}")
+            return None
+
+    def get_adj_factor(
+        self,
+        symbol: str,
+        start_date: str = None,
+        end_date: str = None,
+    ) -> Optional[pd.DataFrame]:
+        """
+        拉取复权因子。返回列: trade_date(YYYYMMDD), adj_factor
+
+        Tushare 单次约 6000 条上限，按 SEGMENT_YEARS 年分段拉取后合并去重，
+        避免长历史股票（如 000001）只拿到近二十余年因子。
+        """
+        # 单段约 10 年 ≈ 2500 交易日，远低于 6000 上限
+        segment_years = 10
+        rate_limit_sec = 0.35
+        try:
+            if not start_date:
+                start_date = '19900101'
+            if not end_date:
+                end_date = date.today().strftime('%Y%m%d')
+
+            frames = []
+            cur = pd.to_datetime(start_date)
+            end = pd.to_datetime(end_date)
+
+            while cur <= end:
+                seg_end = min(
+                    cur + pd.DateOffset(years=segment_years) - pd.Timedelta(days=1),
+                    end,
+                )
+                s = cur.strftime('%Y%m%d')
+                e = seg_end.strftime('%Y%m%d')
+                part = self.pro.adj_factor(ts_code=symbol, start_date=s, end_date=e)
+                if part is not None and not part.empty:
+                    n = len(part)
+                    if n >= 6000:
+                        logger.warning(
+                            f"{symbol} adj_factor {s}~{e} 返回 {n} 条，可能触顶，请缩小分段"
+                        )
+                    frames.append(part[['trade_date', 'adj_factor']])
+                cur = seg_end + pd.Timedelta(days=1)
+                if cur <= end:
+                    time.sleep(rate_limit_sec)
+
+            if not frames:
+                logger.warning(f"未获取到 {symbol} 复权因子")
+                return None
+
+            df = (
+                pd.concat(frames, ignore_index=True)
+                .drop_duplicates(subset=['trade_date'])
+                .sort_values('trade_date')
+                .reset_index(drop=True)
+            )
+            return df
+        except Exception as e:
+            logger.error(f"Tushare adj_factor 获取失败 {symbol}: {e}")
             return None
 
     def get_adj_stock_data_week_month_adj(
@@ -507,14 +572,28 @@ class TushareService:
             return []
 
     @staticmethod
-    def convert_stock_id(stock_id,location):
-        localtionMap = {
-                'china.shenzhen': 'SZ',
-                'china.shanghai': 'SH', 
-                'china.beijing': 'BJ'
-            }
-        newStockId = stock_id.lower()+"."+localtionMap[location]
-        return newStockId
+    def convert_stock_id(stock_id, location):
+        location_map = {
+            'china.shenzhen': 'SZ',
+            'china.shanghai': 'SH',
+            'china.beijing': 'BJ',
+            'SZSE': 'SZ',
+            'SSE': 'SH',
+            'BSE': 'BJ',
+        }
+        suffix = location_map.get(location)
+        if not suffix:
+            # 兜底：按代码前缀猜交易所
+            sid = str(stock_id)
+            if sid.startswith(('6', '9')):
+                suffix = 'SH'
+            elif sid.startswith(('0', '1', '2', '3')):
+                suffix = 'SZ'
+            elif sid.startswith(('4', '8')):
+                suffix = 'BJ'
+            else:
+                suffix = 'SZ'
+        return f"{str(stock_id).lower()}.{suffix}"
     
     @staticmethod
     def convert_to_basic_stock_id(full_stock_id):
@@ -669,7 +748,7 @@ class TushareService:
                 logger.error(f"检查新增股票失败: {e}")
                 return []
 
-    def map_tushare_to_stock_basic(self, tushare_data, is_new=0):
+    def map_tushare_to_stock_basic(self, tushare_data, is_new=0, with_market_value=True):
         mapping = {
             'stock_name': 'name',                    # 股票名称
             'stock_id': 'ts_code',                   # 股票代码
@@ -681,18 +760,17 @@ class TushareService:
             'fullname': 'fullname',                  # 股票全称
             'enname': 'enname',                      # 英文全称
             'cnspell': 'cnspell',                    # 拼音缩写
-            'is_hs': 'is_hs',                        # 退市标志
+            'is_hs': 'is_hs',                        # 沪深港通
             'curr_type': 'curr_type',                # 交易货币
-            'delist_date': 'delist_date',            # 交易货币
-            'act_name': 'act_name',                  # 交易货币
-            'act_ent_type': 'act_ent_type',          # 交易货币
-            
+            'delist_date': 'delist_date',            # 退市日期
+            'act_name': 'act_name',                  # 实控人
+            'act_ent_type': 'act_ent_type',          # 实控人性质
         }
-        
+
         mapped_data = {}
         for target_field, source_field in mapping.items():
             mapped_data[target_field] = tushare_data.get(source_field)
-        
+
         exchange_map = {
             'SSE': 'china.shanghai',
             'SZSE': 'china.shenzhen',
@@ -700,38 +778,57 @@ class TushareService:
         }
         exchange = tushare_data.get('exchange', '')
         mapped_data['location'] = exchange_map.get(exchange, exchange)
-        
-        # 2. 退市标志映射
+
         list_status = tushare_data.get('list_status', 'L')
         mapped_data['is_retired'] = 1 if list_status in ['D', 'P'] else 0
-        
-        # 3. 上市日期格式转换
+
         list_date = tushare_data.get('list_date')
         if list_date:
             mapped_data['launch_date'] = pd.to_datetime(list_date)
-        
+
         delist_date = tushare_data.get('delist_date')
-        if delist_date:
+        if delist_date and not (isinstance(delist_date, float) and pd.isna(delist_date)):
             mapped_data['delist_date'] = pd.to_datetime(delist_date)
-            
-        # 4. 设置默认值 https://tushare.pro/document/2?doc_id=32
-        time.sleep(0.301)
+        else:
+            mapped_data['delist_date'] = None
+
+        # 截断易超长字段，避免 INSERT 失败
+        for fld, maxlen in (
+            ('act_name', 50), ('act_ent_type', 50), ('fullname', 50),
+            ('enname', 50), ('stock_name', 30), ('industry', 100),
+        ):
+            v = mapped_data.get(fld)
+            if isinstance(v, str) and len(v) > maxlen:
+                mapped_data[fld] = v[:maxlen]
+
         stock_id = mapped_data['stock_id']
-        latest_trade_date = self._get_latest_trade_date()
-        trade_basic = self.pro.daily_basic(ts_code=stock_id, trade_date=latest_trade_date, fields='ts_code,trade_date,turnover_rate,volume_ratio,total_mv,circ_mv,total_share,float_share')
-        
         mapped_data.update({
-            'circulating_market_value': self.get_numeric_value(trade_basic,'circ_mv',0.0) * 10000,
-            'total_market_value': self.get_numeric_value(trade_basic,'total_mv',0.0) * 10000,
-            'circulating_stock': self.get_numeric_value(trade_basic,'float_share',0.0) * 10000,
-            'total_stock': self.get_numeric_value(trade_basic,'total_share',0.0) * 10000,
             'create_user': 'tushare_sync',
-            'is_new': is_new
+            'is_new': is_new,
+            'circulating_market_value': 0.0,
+            'total_market_value': 0.0,
+            'circulating_stock': 0.0,
+            'total_stock': 0.0,
         })
+
+        if with_market_value:
+            # https://tushare.pro/document/2?doc_id=32
+            time.sleep(0.301)
+            latest_trade_date = self._get_latest_trade_date()
+            trade_basic = self.pro.daily_basic(
+                ts_code=stock_id,
+                trade_date=latest_trade_date,
+                fields='ts_code,trade_date,turnover_rate,volume_ratio,total_mv,circ_mv,total_share,float_share',
+            )
+            mapped_data.update({
+                'circulating_market_value': self.get_numeric_value(trade_basic, 'circ_mv', 0.0) * 10000,
+                'total_market_value': self.get_numeric_value(trade_basic, 'total_mv', 0.0) * 10000,
+                'circulating_stock': self.get_numeric_value(trade_basic, 'float_share', 0.0) * 10000,
+                'total_stock': self.get_numeric_value(trade_basic, 'total_share', 0.0) * 10000,
+            })
+
         stock_id = self.convert_to_basic_stock_id(stock_id)
-        mapped_data.update({
-            'stock_id': stock_id         
-        })
+        mapped_data['stock_id'] = stock_id
         return mapped_data
     
     # 处理数值字段，确保是具体的数值而不是Series

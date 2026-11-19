@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>交易台 · 登录与时光隧道原型</title>
+  <style>
+    :root, html[data-theme="dark"] {
+      --bg:#0e1218; --panel:#151b24; --card:#1a2330; --line:#2a3545; --text:#e8eef6;
+      --muted:#8b9bb0; --acc:#3b9eff; --ok:#3ecf8e; --bad:#f07178; --warn:#e6a23c; --chip:#243044;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+    .wrap{max-width:1100px;margin:0 auto;padding:20px}
+    h1{font-size:20px;margin:0 0 6px}
+    .sub{color:var(--muted);font-size:13px;margin-bottom:16px}
+    .grid{display:grid;gap:12px;grid-template-columns:280px 1fr}
+    @media(max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+    .card h3{margin:0 0 10px;font-size:13px}
+    label{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+    input,select{width:100%;background:#0b1016;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:8px}
+    .btn{border:0;border-radius:8px;padding:8px 12px;font-weight:600;font-size:12px;cursor:pointer;background:var(--acc);color:#fff}
+    .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+    .btn.warn{background:var(--warn);color:#1a1200}
+    .btn.bad{background:var(--bad)}
+    .btn:disabled{opacity:.45;cursor:not-allowed}
+    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--chip);font-size:11px;color:var(--muted)}
+    .pill.on{color:var(--warn);border:1px solid #e6a23c55}
+    .pill.ok{color:var(--ok)}
+    .pill.bad{color:var(--bad)}
+    .banner{background:#172033;border:1px solid #35507a;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12px}
+    .banner.tunnel{border-color:#e6a23c66;background:#2a2110}
+    table{width:100%;border-collapse:collapse;font-size:12px}
+    th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}
+    th{color:var(--muted)}
+    .muted{color:var(--muted)}
+    .deny{opacity:.55}
+    .log{height:160px;overflow:auto;background:#0b1016;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:11px;white-space:pre-wrap;color:var(--muted)}
+    .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+    .metric{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+    .metric .l{font-size:11px;color:var(--muted)}.metric .v{font-size:16px;font-weight:700;margin-top:4px}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>交易台对外原型 · 登录隔离 + 时光隧道</h1>
+  <p class="sub">纯前端示意，不连真实库。用于确认权限边界与时间旅行交互。门户/数据中台在公网方案中应不可达。</p>
+
+  <div class="grid">
+    <div class="card">
+      <h3>1. 登录</h3>
+      <label>用户</label>
+      <select id="userSel">
+        <option value="admin">admin（管理员）</option>
+        <option value="alice" selected>alice（普通交易员）</option>
+        <option value="bob">bob（普通交易员）</option>
+      </select>
+      <label>密码（示意）</label>
+      <input id="pwd" type="password" value="******" />
+      <div class="row" style="margin-top:12px">
+        <button class="btn" onclick="login()">登录</button>
+        <button class="btn ghost" onclick="logout()">退出</button>
+      </div>
+      <p class="muted" style="font-size:11px;margin-top:10px" id="authHint">未登录</p>
+
+      <h3 style="margin-top:18px">权限速览</h3>
+      <div id="permBox" class="muted" style="font-size:12px;line-height:1.6">登录后显示</div>
+    </div>
+
+    <div>
+      <div class="banner" id="topBanner">请先登录。普通用户只能操作自己的模拟盘；不能改日线/财报/回测主数据。</div>
+
+      <div class="card" style="margin-bottom:12px">
+        <div class="row" style="justify-content:space-between">
+          <h3 style="margin:0">2. 交易台（按用户隔离）</h3>
+          <span class="pill" id="modePill">实况盘</span>
+        </div>
+        <div class="metrics" style="margin-top:12px">
+          <div class="metric"><div class="l">可用现金</div><div class="v" id="mCash">-</div></div>
+          <div class="metric"><div class="l">持仓市值</div><div class="v" id="mMv">-</div></div>
+          <div class="metric"><div class="l">总资产</div><div class="v" id="mTotal">-</div></div>
+          <div class="metric"><div class="l">模拟当前日</div><div class="v" id="mAsOf">-</div></div>
+        </div>
+
+        <div class="row" style="margin-bottom:10px">
+          <button class="btn warn" id="btnTunnel" onclick="enterTunnel()">进入时光隧道</button>
+          <button class="btn ghost" id="btnPrev" onclick="stepDay(-1)" disabled>上一交易日</button>
+          <button class="btn ghost" id="btnNext" onclick="stepDay(1)" disabled>下一交易日</button>
+          <button class="btn ghost" id="btnJump" onclick="jumpWeek()" disabled>跳到股票池周</button>
+          <button class="btn bad" id="btnExit" onclick="exitTunnel()" disabled>退出隧道</button>
+        </div>
+
+        <label>股票池周（≤ 模拟当前日）</label>
+        <select id="poolWeek"></select>
+
+        <div class="row" style="margin-top:10px">
+          <button class="btn" onclick="genIntent()">生成意向并买入（模拟）</button>
+          <button class="btn ghost" onclick="sellAll()">卖出持仓</button>
+        </div>
+
+        <h3 style="margin-top:16px">持仓</h3>
+        <table>
+          <thead><tr><th>代码</th><th>股数</th><th>成本</th><th>现价(as_of)</th><th>会话</th></tr></thead>
+          <tbody id="posBody"><tr><td colspan="5" class="muted">无持仓</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>操作审计（示意）</h3>
+        <div class="log" id="auditLog">等待操作…</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/** 假数据：交易日与收盘价 */
+const CAL = [
+  '2025-06-06','2025-06-09','2025-06-10','2025-06-11','2025-06-12','2025-06-13',
+  '2025-06-16','2025-06-17','2025-06-18','2025-06-19','2025-06-20'
+];
+const PX = {
+  '2025-06-06':9.20,'2025-06-09':9.35,'2025-06-10':9.40,'2025-06-11':9.28,'2025-06-12':9.50,
+  '2025-06-13':9.55,'2025-06-16':9.60,'2025-06-17':9.48,'2025-06-18':9.70,'2025-06-19':9.80,'2025-06-20':9.56
+};
+const REAL_TODAY = '2026-11-13';
+const USERS = {
+  admin: { role:'admin', name:'管理员' },
+  alice: { role:'trader', name:'Alice' },
+  bob: { role:'trader', name:'Bob' },
+};
+
+/** 每用户独立账户状态 */
+const store = {};
+function blankAccount(user){
+  return {
+    user,
+    cash:100000,
+    positions:[],
+    mode:'live', // live | tunnel
+    asOf: REAL_TODAY,
+    sessionId:null,
+  };
+}
+function acct(){
+  if(!state.user) return null;
+  if(!store[state.user]) store[state.user]=blankAccount(state.user);
+  return store[state.user];
+}
+
+const state = { user:null };
+
+function log(msg){
+  const el=document.getElementById('auditLog');
+  const t=new Date().toLocaleTimeString();
+  el.textContent = `[${t}] ${msg}\n` + el.textContent;
+}
+
+function login(){
+  const u=document.getElementById('userSel').value;
+  state.user=u;
+  if(!store[u]) store[u]=blankAccount(u);
+  render();
+  log(`${u}(${USERS[u].role}) 登录成功 · 仅能访问自己的 desk 数据`);
+}
+function logout(){
+  state.user=null;
+  render();
+  log('已退出');
+}
+
+function role(){ return state.user ? USERS[state.user].role : null; }
+
+function render(){
+  const a=acct();
+  const r=role();
+  document.getElementById('authHint').textContent = state.user
+    ? `已登录：${state.user} / ${USERS[state.user].name} / role=${r}`
+    : '未登录';
+
+  const perm = document.getElementById('permBox');
+  if(!r){ perm.textContent='登录后显示'; }
+  else if(r==='admin'){
+    perm.innerHTML='admin：可访问中台/门户（内网）· 可写行情<br>交易台：可看全部用户审计';
+  } else {
+    perm.innerHTML='trader：行情/财报 <b>只读</b><br>交易台：仅自己的模拟盘可写<br>禁止：dig、清行情、改财报、跑他人回测写库';
+  }
+
+  const banner=document.getElementById('topBanner');
+  if(!a){
+    banner.textContent='请先登录。普通用户只能操作自己的模拟盘；不能改日线/财报/回测主数据。';
+    banner.className='banner';
+  } else if(a.mode==='tunnel'){
+    banner.className='banner tunnel';
+    banner.innerHTML=`<b>时光隧道 ON</b> · 用户 <b>${a.user}</b> · 模拟当前日 <b>${a.asOf}</b> · 看不到该日之后的行情 · session=${a.sessionId}`;
+  } else {
+    banner.className='banner';
+    banner.textContent=`实况盘 · 用户 ${a.user} · 真实今天 ${REAL_TODAY} · 交易台数据与他人隔离`;
+  }
+
+  const tunnelOn = !!(a && a.mode==='tunnel');
+  document.getElementById('modePill').textContent = tunnelOn ? '时光隧道' : '实况盘';
+  document.getElementById('modePill').className = 'pill'+(tunnelOn?' on':'');
+  document.getElementById('btnPrev').disabled = !tunnelOn;
+  document.getElementById('btnNext').disabled = !tunnelOn;
+  document.getElementById('btnJump').disabled = !tunnelOn;
+  document.getElementById('btnExit').disabled = !tunnelOn;
+  document.getElementById('btnTunnel').disabled = !a || tunnelOn;
+
+  // pool weeks <= asOf
+  const asOf = a ? a.asOf : REAL_TODAY;
+  const weeks = CAL.filter(d => d <= asOf && (d.endsWith('06') || d==='2025-06-06' || d==='2025-06-13' || true));
+  // simplify: every Fri-ish sample as pool date candidates from CAL Mondays-ish — use first of each week chunks
+  const poolOpts = ['2025-06-06','2025-06-13'].filter(d => d <= asOf);
+  const sel=document.getElementById('poolWeek');
+  const cur=sel.value;
+  sel.innerHTML = poolOpts.map(d=>`<option value="${d}">${d}</option>`).join('') || '<option value="">无可用池日</option>';
+  if(poolOpts.includes(cur)) sel.value=cur;
+
+  if(!a){
+    document.getElementById('mCash').textContent='-';
+    document.getElementById('mMv').textContent='-';
+    document.getElementById('mTotal').textContent='-';
+    document.getElementById('mAsOf').textContent='-';
+    document.getElementById('posBody').innerHTML='<tr><td colspan="5" class="muted">未登录</td></tr>';
+    return;
+  }
+
+  const px = priceOn(a.asOf);
+  let mv=0;
+  a.positions.forEach(p => { mv += p.shares * px; });
+  document.getElementById('mCash').textContent = a.cash.toFixed(2);
+  document.getElementById('mMv').textContent = mv.toFixed(2);
+  document.getElementById('mTotal').textContent = (a.cash+mv).toFixed(2);
+  document.getElementById('mAsOf').textContent = a.asOf;
+
+  if(!a.positions.length){
+    document.getElementById('posBody').innerHTML='<tr><td colspan="5" class="muted">无持仓</td></tr>';
+  } else {
+    document.getElementById('posBody').innerHTML = a.positions.map(p=>
+      `<tr><td>${p.code}</td><td>${p.shares}</td><td>${p.cost.toFixed(2)}</td><td>${px.toFixed(2)}</td><td>${a.sessionId||'live'}</td></tr>`
+    ).join('');
+  }
+}
+
+function priceOn(d){
+  // tunnel uses historical map; live demo also uses last known for simplicity
+  if(PX[d]!=null) return PX[d];
+  // fallback walk back
+  for(let i=CAL.length-1;i>=0;i--){ if(CAL[i]<=d && PX[CAL[i]]!=null) return PX[CAL[i]]; }
+  return 9.5;
+}
+
+function enterTunnel(){
+  const a=acct(); if(!a) return;
+  const start = prompt('选择时光隧道起始日（须为交易日）', '2025-06-06');
+  if(!start || !CAL.includes(start)){ alert('原型仅支持列表内交易日：'+CAL.join(', ')); return; }
+  a.mode='tunnel';
+  a.asOf=start;
+  a.sessionId='TUN'+Math.random().toString(16).slice(2,8);
+  a.cash=100000;
+  a.positions=[];
+  log(`${a.user} 进入时光隧道 as_of=${start} session=${a.sessionId} · 独立模拟盘`);
+  render();
+}
+
+function exitTunnel(){
+  const a=acct(); if(!a) return;
+  log(`${a.user} 退出时光隧道，归档 ${a.sessionId}`);
+  a.mode='live';
+  a.asOf=REAL_TODAY;
+  a.sessionId=null;
+  a.cash=100000;
+  a.positions=[];
+  render();
+}
+
+function stepDay(dir){
+  const a=acct(); if(!a||a.mode!=='tunnel') return;
+  const i=CAL.indexOf(a.asOf);
+  const j=i+dir;
+  if(j<0||j>=CAL.length){ alert('已到原型日历边界'); return; }
+  a.asOf=CAL[j];
+  log(`${a.user} 时间${dir>0?'前进':'回退'} → ${a.asOf} · 持仓按该日收盘重估`);
+  render();
+}
+
+function jumpWeek(){
+  const a=acct(); if(!a||a.mode!=='tunnel') return;
+  const w=document.getElementById('poolWeek').value;
+  // jump to first trading day after pool week start within CAL
+  const idx=CAL.findIndex(d=>d>=w);
+  if(idx<0){ alert('无交易日'); return; }
+  a.asOf=CAL[idx];
+  log(`${a.user} 跳到池周附近交易日 ${a.asOf}`);
+  render();
+}
+
+function genIntent(){
+  const a=acct(); if(!a){ alert('请先登录'); return; }
+  const pool=document.getElementById('poolWeek').value;
+  if(!pool){ alert('无可用股票池周'); return; }
+  // buy at first day open after pool, <= asOf
+  const tradeDay = CAL.find(d => d > pool && d <= a.asOf);
+  if(!tradeDay){
+    alert('模拟当前日早于可成交日：请先把时光隧道前进到池日后的交易日');
+    return;
+  }
+  // demo open ≈ map close for simplicity
+  const open = priceOn(tradeDay) - 0.05;
+  const budget = a.cash * 0.3;
+  let shares = Math.floor(budget / open / 100) * 100;
+  if(shares<=0){ alert('资金不足'); return; }
+  const amount = shares * open;
+  a.cash -= amount;
+  a.positions = [{ code:'002292', shares, cost:open }];
+  log(`${a.user} 意向买入 002292 ${shares}股 @${open.toFixed(2)} 成交日=${tradeDay}（池日=${pool}，as_of=${a.asOf}）`);
+  render();
+}
+
+function sellAll(){
+  const a=acct(); if(!a) return;
+  if(!a.positions.length){ alert('无持仓'); return; }
+  const px=priceOn(a.asOf);
+  let add=0;
+  a.positions.forEach(p => add += p.shares*px);
+  a.cash += add;
+  a.positions=[];
+  log(`${a.user} 卖出全部持仓 @${px.toFixed(2)} as_of=${a.asOf}`);
+  render();
+}
+
+render();
+</script>
+</body>
+</html>

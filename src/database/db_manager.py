@@ -6,14 +6,14 @@ from utils.config_loader import load_db_config
 from loguru import logger
 import pandas as pd
 from sqlalchemy import desc  
-from database.models import StockDaily,StockBasicInfo
+from database.models import StockDaily, StockBasicInfo
 from sqlalchemy import text
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 
 class DBManager:
     @staticmethod
-    def quantize_price(value) -> Optional[Decimal]:
-        """将价格安全量化为两位 Decimal；NaN/None/无效值返回 None。"""
+    def quantize_price(value, decimals: int = 2) -> Optional[Decimal]:
+        """将价格安全量化为指定小数位 Decimal（默认 2 位，对账用）；NaN/None/无效值返回 None。"""
         if value is None:
             return None
         try:
@@ -25,15 +25,18 @@ class DBManager:
             price = Decimal(str(value))
             if not price.is_finite():
                 return None
-            return price.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            if decimals < 0 or decimals > 12:
+                raise ValueError(f'invalid decimals: {decimals}')
+            q = Decimal(1).scaleb(-decimals)  # 10^-decimals
+            return price.quantize(q, rounding=ROUND_HALF_UP)
         except (InvalidOperation, ValueError, TypeError):
             return None
 
     @staticmethod
-    def _price_series_to_float(series: pd.Series) -> pd.Series:
-        """OHLC 序列统一量化为两位小数 float，无效值填 0。"""
+    def _price_series_to_float(series: pd.Series, decimals: int = 6) -> pd.Series:
+        """OHLC 序列量化后转 float（默认 6 位，对齐 stock_bar_raw decimal(15,6)）；无效值填 0。"""
         return series.apply(
-            lambda v: float(p) if (p := DBManager.quantize_price(v)) is not None else 0.0
+            lambda v: float(p) if (p := DBManager.quantize_price(v, decimals=decimals)) is not None else 0.0
         )
 
     def __init__(self):
@@ -118,6 +121,23 @@ class DBManager:
                 raise
             finally:
                 session.close()
+
+    def get_all_stock_basic_rows(self, include_retired: bool = True) -> List[StockBasicInfo]:
+        """返回完整 StockBasicInfo 实体（含退市），供列表同步使用。"""
+        session = self.Session()
+        try:
+            q = session.query(StockBasicInfo)
+            if not include_retired:
+                q = q.where(StockBasicInfo.is_retired == 0)
+            rows = q.order_by(StockBasicInfo.stock_id.asc()).all()
+            # 脱离 session，避免后续跨 session 访问过期
+            session.expunge_all()
+            return rows
+        except Exception as e:
+            logger.error(f"获取完整股票列表失败: {e}")
+            raise
+        finally:
+            session.close()
                 
     def get_stock_id_list(self, trade_date: str = '2026-04-03 00:00:00')  -> List[StockBasicInfo] :
         """获取在stock_per_day_final中缺少指定trade_date数据的未退市股票"""
@@ -145,7 +165,25 @@ class DBManager:
                                                                                                                                StockBasicInfo.is_new == 1).all()
             return stock_daily_list
         except Exception as e:
-            logger.error(f"获取stock列表失败: {e}")
+            logger.error(f"获取新股列表失败: {e}")
+            raise
+        finally:
+            session.close()
+
+    def get_new_stock_entities(self) -> List[StockBasicInfo]:
+        """is_new=1 且未退市的完整实体，供新股补行情/财报。"""
+        session = self.Session()
+        try:
+            rows = (
+                session.query(StockBasicInfo)
+                .where(StockBasicInfo.is_retired == 0, StockBasicInfo.is_new == 1)
+                .order_by(StockBasicInfo.stock_id.asc())
+                .all()
+            )
+            session.expunge_all()
+            return rows
+        except Exception as e:
+            logger.error(f"获取新股实体失败: {e}")
             raise
         finally:
             session.close()
@@ -281,24 +319,25 @@ class DBManager:
             
             existing = session.query(StockBasicInfo).filter_by(stock_id=stock_id).first()
             if existing:
-                # 只更新传入的字段
+                # 只更新传入的字段（未传入则保持原值）
                 update_fields = [
+                    'stock_name', 'location',
                     'circulating_market_value', 'total_market_value', 'circulating_stock',
                     'total_stock', 'industry', 'launch_date', 'fullname', 'enname',
                     'cnspell', 'market', 'is_hs', 'curr_type', 'delist_date',
-                    'act_name', 'act_ent_type', 'is_new'
+                    'act_name', 'act_ent_type', 'is_new', 'is_retired', 'is_st', 'st_type',
                 ]
-                
+
                 for field in update_fields:
-                    if field in basic_df and basic_df[field] is not None:
-                        setattr(existing, field, basic_df[field])
-                
-                # 特殊处理 is_retired，如果没有传入则保持原值
-                if 'is_retired' in basic_df and basic_df['is_retired'] is not None:
-                    existing.is_retired = basic_df['is_retired']
-                else:
-                    existing.is_retired = 0  # 或者保持原值 existing.is_retired
-                    
+                    if field not in basic_df:
+                        continue
+                    val = basic_df[field]
+                    # 允许显式清空：delist_date / st_type 传 None
+                    if field in ('delist_date', 'st_type'):
+                        setattr(existing, field, val)
+                    elif val is not None:
+                        setattr(existing, field, val)
+
             else:
                 session.add(StockBasicInfo(**basic_df))
                 
@@ -562,6 +601,389 @@ class DBManager:
             return None
         finally:
             session.close()
+
+    def get_latest_bar_raw_date(self, stock_id: str, scope_type: str = 'day'):
+        """stock_bar_raw 某周期最新交易日"""
+        session = self.Session()
+        try:
+            sql = text("""
+                SELECT MAX(trade_date) AS max_date
+                FROM stock_bar_raw
+                WHERE stock_id = :stock_id AND scope_type = :scope_type
+            """)
+            row = session.execute(sql, {
+                'stock_id': stock_id, 'scope_type': scope_type
+            }).fetchone()
+            return row[0] if row and row[0] else None
+        except Exception as e:
+            logger.error(f"查询 bar_raw 最新日失败: {stock_id} {scope_type} {e}")
+            return None
+        finally:
+            session.close()
+
+    def get_latest_adj_factor_date(self, stock_id: str):
+        """stock_adj_factor 最新交易日"""
+        session = self.Session()
+        try:
+            sql = text("""
+                SELECT MAX(trade_date) AS max_date
+                FROM stock_adj_factor
+                WHERE stock_id = :stock_id
+            """)
+            row = session.execute(sql, {'stock_id': stock_id}).fetchone()
+            return row[0] if row and row[0] else None
+        except Exception as e:
+            logger.error(f"查询 adj_factor 最新日失败: {stock_id} {e}")
+            return None
+        finally:
+            session.close()
+
+    def batch_upsert_bar_raw(self, data_df: pd.DataFrame, scope_type: str,
+                             stock_id: str, price_type: str = 'raw') -> int:
+        """
+        upsert 到 stock_bar_raw。
+        UNIQUE(stock_id, scope_type, trade_date)
+        """
+        if data_df is None or data_df.empty:
+            return 0
+
+        data_df = data_df.copy()
+        numeric_cols = ['amount', 'volume', 'start_price', 'end_price',
+                        'high_price', 'low_price', 'change_price',
+                        'change_percent', 'turnover_ratio']
+        for col in numeric_cols:
+            if col in data_df.columns:
+                data_df[col] = pd.to_numeric(data_df[col], errors='coerce').fillna(0)
+
+        def _px(v) -> str:
+            p = DBManager.quantize_price(v, decimals=6)
+            return format(p if p is not None else Decimal('0'), 'f')
+
+        value_rows = []
+        for _, row in data_df.iterrows():
+            trade_date = pd.to_datetime(row['trade_date']).strftime('%Y-%m-%d %H:%M:%S')
+            value_rows.append(
+                f"('{stock_id}', '{trade_date}', '{scope_type}', '{price_type}', "
+                f"{int(row['amount'])}, {int(row['volume'])}, "
+                f"{_px(row['start_price'])}, {_px(row['end_price'])}, "
+                f"{_px(row['high_price'])}, {_px(row['low_price'])}, "
+                f"{_px(row['change_price'])}, {float(row['change_percent'])}, "
+                f"{float(row['turnover_ratio'])})"
+            )
+
+        sql = f"""
+        INSERT INTO stock_bar_raw
+            (stock_id, trade_date, scope_type, price_type,
+             amount, volume, start_price, end_price, high_price, low_price,
+             change_price, change_percent, turnover_ratio)
+        VALUES {','.join(value_rows)}
+        ON DUPLICATE KEY UPDATE
+            price_type = VALUES(price_type),
+            amount = VALUES(amount),
+            volume = VALUES(volume),
+            start_price = VALUES(start_price),
+            end_price = VALUES(end_price),
+            high_price = VALUES(high_price),
+            low_price = VALUES(low_price),
+            change_price = VALUES(change_price),
+            change_percent = VALUES(change_percent),
+            turnover_ratio = VALUES(turnover_ratio)
+        """
+        try:
+            with self.Session() as session:
+                result = session.execute(text(sql))
+                session.commit()
+                logger.info(f"UPSERT bar_raw {stock_id} {scope_type}/{price_type}: {result.rowcount} 行")
+                return result.rowcount
+        except Exception as e:
+            logger.error(f"UPSERT bar_raw 失败 {stock_id} {scope_type}: {e}")
+            raise
+
+    def batch_upsert_adj_factor(self, stock_id: str, factor_df: pd.DataFrame) -> int:
+        """upsert stock_adj_factor；factor_df 需含 trade_date, adj_factor"""
+        if factor_df is None or factor_df.empty:
+            return 0
+
+        value_rows = []
+        for _, row in factor_df.iterrows():
+            td = pd.to_datetime(row['trade_date']).strftime('%Y-%m-%d')
+            af = float(row['adj_factor'])
+            value_rows.append(f"('{stock_id}', '{td}', {af}, 'tushare')")
+
+        # 分批，避免单 SQL 过大
+        total = 0
+        batch_size = 500
+        try:
+            with self.Session() as session:
+                for i in range(0, len(value_rows), batch_size):
+                    chunk = value_rows[i:i + batch_size]
+                    sql = f"""
+                    INSERT INTO stock_adj_factor (stock_id, trade_date, adj_factor, source)
+                    VALUES {','.join(chunk)}
+                    ON DUPLICATE KEY UPDATE
+                        adj_factor = VALUES(adj_factor),
+                        source = VALUES(source)
+                    """
+                    result = session.execute(text(sql))
+                    total += result.rowcount or 0
+                session.commit()
+                logger.info(f"UPSERT adj_factor {stock_id}: ~{total} 行")
+                return total
+        except Exception as e:
+            logger.error(f"UPSERT adj_factor 失败 {stock_id}: {e}")
+            raise
+
+    def get_latest_daily_basic_date(self):
+        """stock_daily_basic 全局最新交易日（按交易日整表增量）"""
+        session = self.Session()
+        try:
+            row = session.execute(text(
+                "SELECT MAX(trade_date) FROM stock_daily_basic"
+            )).fetchone()
+            return row[0] if row and row[0] else None
+        except Exception as e:
+            logger.error(f"查询 daily_basic 最新日失败: {e}")
+            return None
+        finally:
+            session.close()
+
+    def sync_basic_mv_from_daily_basic(self) -> int:
+        """
+        用每只股票 stock_daily_basic 最新一日的市值/股本回写 stock_basic_info 快照。
+        daily_basic 单位=万元；basic_info 沿用历史口径：元（×10000）。
+        """
+        sql = """
+        UPDATE stock_basic_info sbi
+        INNER JOIN (
+            SELECT d.stock_id, d.total_mv, d.circ_mv, d.total_share, d.float_share
+            FROM stock_daily_basic d
+            INNER JOIN (
+                SELECT stock_id, MAX(trade_date) AS mx
+                FROM stock_daily_basic
+                GROUP BY stock_id
+            ) t ON d.stock_id = t.stock_id AND d.trade_date = t.mx
+        ) x ON sbi.stock_id = x.stock_id
+        SET
+            sbi.total_market_value = IFNULL(x.total_mv, 0) * 10000,
+            sbi.circulating_market_value = IFNULL(x.circ_mv, 0) * 10000,
+            sbi.total_stock = IFNULL(x.total_share, 0) * 10000,
+            sbi.circulating_stock = IFNULL(x.float_share, 0) * 10000
+        """
+        try:
+            with self.Session() as session:
+                result = session.execute(text(sql))
+                session.commit()
+                n = result.rowcount or 0
+                logger.success(f"sync_basic_mv_from_daily_basic 更新 {n} 行")
+                return n
+        except Exception as e:
+            logger.error(f"sync_basic_mv_from_daily_basic 失败: {e}")
+            raise
+
+    def batch_upsert_stock_company_info(self, df: pd.DataFrame) -> int:
+        """upsert stock_company_info（维表，按 stock_id）。参数化写入，避免简介中的 %/: 破坏 SQL。"""
+        if df is None or df.empty:
+            return 0
+
+        def _s(v):
+            if v is None or (isinstance(v, float) and pd.isna(v)) or pd.isna(v):
+                return None
+            return str(v)
+
+        def _f(v):
+            if v is None or (isinstance(v, float) and pd.isna(v)) or pd.isna(v):
+                return None
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                return None
+
+        def _i(v):
+            if v is None or (isinstance(v, float) and pd.isna(v)) or pd.isna(v):
+                return None
+            try:
+                return int(float(v))
+            except (TypeError, ValueError):
+                return None
+
+        def _d(v):
+            if v is None or (isinstance(v, float) and pd.isna(v)) or pd.isna(v) or not str(v).strip():
+                return None
+            try:
+                return pd.to_datetime(str(v)).strftime('%Y-%m-%d')
+            except Exception:
+                return None
+
+        params = []
+        for _, row in df.iterrows():
+            sid = str(row.get('stock_id') or '').strip()
+            if not sid:
+                continue
+            params.append({
+                'stock_id': sid,
+                'com_name': _s(row.get('com_name')),
+                'com_id': _s(row.get('com_id')),
+                'exchange': _s(row.get('exchange')),
+                'chairman': _s(row.get('chairman')),
+                'manager': _s(row.get('manager')),
+                'secretary': _s(row.get('secretary')),
+                'reg_capital': _f(row.get('reg_capital')),
+                'setup_date': _d(row.get('setup_date')),
+                'province': _s(row.get('province')),
+                'city': _s(row.get('city')),
+                'introduction': _s(row.get('introduction')),
+                'website': _s(row.get('website')),
+                'email': _s(row.get('email')),
+                'office': _s(row.get('office')),
+                'employees': _i(row.get('employees')),
+                'main_business': _s(row.get('main_business')),
+                'business_scope': _s(row.get('business_scope')),
+                'source': 'tushare',
+            })
+
+        if not params:
+            return 0
+
+        sql = text("""
+            INSERT INTO stock_company_info (
+                stock_id, com_name, com_id, exchange,
+                chairman, manager, secretary, reg_capital, setup_date,
+                province, city, introduction, website, email, office,
+                employees, main_business, business_scope, source
+            ) VALUES (
+                :stock_id, :com_name, :com_id, :exchange,
+                :chairman, :manager, :secretary, :reg_capital, :setup_date,
+                :province, :city, :introduction, :website, :email, :office,
+                :employees, :main_business, :business_scope, :source
+            )
+            ON DUPLICATE KEY UPDATE
+                com_name = VALUES(com_name),
+                com_id = VALUES(com_id),
+                exchange = VALUES(exchange),
+                chairman = VALUES(chairman),
+                manager = VALUES(manager),
+                secretary = VALUES(secretary),
+                reg_capital = VALUES(reg_capital),
+                setup_date = VALUES(setup_date),
+                province = VALUES(province),
+                city = VALUES(city),
+                introduction = VALUES(introduction),
+                website = VALUES(website),
+                email = VALUES(email),
+                office = VALUES(office),
+                employees = VALUES(employees),
+                main_business = VALUES(main_business),
+                business_scope = VALUES(business_scope),
+                source = VALUES(source)
+        """)
+
+        total = 0
+        batch_size = 200
+        try:
+            with self.Session() as session:
+                for i in range(0, len(params), batch_size):
+                    chunk = params[i:i + batch_size]
+                    result = session.execute(sql, chunk)
+                    total += result.rowcount or 0
+                session.commit()
+            return total
+        except Exception as e:
+            logger.error(f"UPSERT stock_company_info 失败: {e}")
+            raise
+
+    def batch_upsert_daily_basic(self, df: pd.DataFrame) -> int:
+        """
+        upsert stock_daily_basic。
+        df 列需含 stock_id, trade_date，以及可选估值/换手/市值字段。
+        """
+        if df is None or df.empty:
+            return 0
+
+        def _sql_num(v):
+            if v is None or (isinstance(v, float) and pd.isna(v)) or pd.isna(v):
+                return 'NULL'
+            try:
+                return str(float(v))
+            except (TypeError, ValueError):
+                return 'NULL'
+
+        def _sql_int(v):
+            if v is None or (isinstance(v, float) and pd.isna(v)) or pd.isna(v):
+                return 'NULL'
+            try:
+                return str(int(float(v)))
+            except (TypeError, ValueError):
+                return 'NULL'
+
+        value_rows = []
+        for _, row in df.iterrows():
+            sid = str(row['stock_id']).strip()
+            td = pd.to_datetime(row['trade_date']).strftime('%Y-%m-%d')
+            value_rows.append(
+                "("
+                f"'{sid}', '{td}', "
+                f"{_sql_num(row.get('close'))}, "
+                f"{_sql_num(row.get('turnover_rate'))}, "
+                f"{_sql_num(row.get('turnover_rate_f'))}, "
+                f"{_sql_num(row.get('volume_ratio'))}, "
+                f"{_sql_num(row.get('pe'))}, "
+                f"{_sql_num(row.get('pe_ttm'))}, "
+                f"{_sql_num(row.get('pb'))}, "
+                f"{_sql_num(row.get('ps'))}, "
+                f"{_sql_num(row.get('ps_ttm'))}, "
+                f"{_sql_num(row.get('dv_ratio'))}, "
+                f"{_sql_num(row.get('dv_ttm'))}, "
+                f"{_sql_num(row.get('total_share'))}, "
+                f"{_sql_num(row.get('float_share'))}, "
+                f"{_sql_num(row.get('free_share'))}, "
+                f"{_sql_num(row.get('total_mv'))}, "
+                f"{_sql_num(row.get('circ_mv'))}, "
+                f"{_sql_int(row.get('limit_status'))}, "
+                f"'tushare')"
+            )
+
+        total = 0
+        batch_size = 400
+        try:
+            with self.Session() as session:
+                for i in range(0, len(value_rows), batch_size):
+                    chunk = value_rows[i:i + batch_size]
+                    sql = f"""
+                    INSERT INTO stock_daily_basic (
+                        stock_id, trade_date, close_price,
+                        turnover_rate, turnover_rate_f, volume_ratio,
+                        pe, pe_ttm, pb, ps, ps_ttm,
+                        dv_ratio, dv_ttm,
+                        total_share, float_share, free_share,
+                        total_mv, circ_mv, limit_status, source
+                    ) VALUES {','.join(chunk)}
+                    ON DUPLICATE KEY UPDATE
+                        close_price = VALUES(close_price),
+                        turnover_rate = VALUES(turnover_rate),
+                        turnover_rate_f = VALUES(turnover_rate_f),
+                        volume_ratio = VALUES(volume_ratio),
+                        pe = VALUES(pe),
+                        pe_ttm = VALUES(pe_ttm),
+                        pb = VALUES(pb),
+                        ps = VALUES(ps),
+                        ps_ttm = VALUES(ps_ttm),
+                        dv_ratio = VALUES(dv_ratio),
+                        dv_ttm = VALUES(dv_ttm),
+                        total_share = VALUES(total_share),
+                        float_share = VALUES(float_share),
+                        free_share = VALUES(free_share),
+                        total_mv = VALUES(total_mv),
+                        circ_mv = VALUES(circ_mv),
+                        limit_status = VALUES(limit_status),
+                        source = VALUES(source)
+                    """
+                    result = session.execute(text(sql))
+                    total += result.rowcount or 0
+                session.commit()
+            return total
+        except Exception as e:
+            logger.error(f"UPSERT daily_basic 失败: {e}")
+            raise
 
     @staticmethod
     def _tushare_change_pct_from_close(tushare_data: pd.DataFrame) -> Tuple[pd.Series, pd.Series]:

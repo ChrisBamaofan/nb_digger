@@ -1,0 +1,5 @@
+﻿stock_id,scope,status,bar_n,ref_n,aligned,ok,close_diff,only_bar,only_ref,ref_source,top_reason
+000001,week,PARTIAL_PASS,1342,1341,1341,1341,0,1,0,final,only_in_bar_raw
+000001,month,DIFF,425,421,421,319,102,4,0,final,close_diff_ge_1_possible_adj_or_wrong_agg
+000001,quarter,DIFF,143,142,142,107,35,1,0,final,close_diff_ge_1_possible_adj_or_wrong_agg
+000001,year,DIFF,36,36,36,26,10,0,0,final,close_diff_ge_1_possible_adj_or_wrong_agg

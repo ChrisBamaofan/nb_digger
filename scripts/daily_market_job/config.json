@@ -1,0 +1,11 @@
+{
+  "api_base": "http://127.0.0.1:8082",
+  "python_exe": "",
+  "digger_src": "",
+  "sample_stock_ids": ["000001", "600000", "000858"],
+  "price_threshold": 0.01,
+  "skip_dig": false,
+  "skip_aggregate": false,
+  "skip_compare": false,
+  "aggregate_timeout_sec": 7200
+}

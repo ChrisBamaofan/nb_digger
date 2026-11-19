@@ -1,0 +1,132 @@
+<style>
+  .nb-proto { --nb-bg: light-dark(#f4f5f7, #1a1b1e); --nb-surf: light-dark(#ffffff, #24262b); --nb-ink: light-dark(#1c1d21, #eceef2); --nb-muted: light-dark(#5c6370, #9aa0a8); --nb-line: light-dark(#e2e5ea, #3a3d45); --nb-accent: light-dark(#1f4b99, #6ea0ff); --nb-mid: light-dark(#0f6b5c, #3dbaa4); font-family: "Segoe UI", system-ui, sans-serif; color: var(--nb-ink); }
+  .nb-proto * { box-sizing: border-box; }
+  .nb-shells { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 720px) { .nb-shells { grid-template-columns: 1fr 1fr; } }
+  .nb-app { background: var(--nb-surf); border: 1px solid var(--nb-line); border-radius: 10px; overflow: hidden; min-height: 340px; display: flex; flex-direction: column; }
+  .nb-top { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--nb-line); background: var(--nb-bg); }
+  .nb-logo { font-weight: 500; font-size: 13px; white-space: nowrap; }
+  .nb-logo span { color: var(--nb-muted); font-weight: 400; margin-left: 6px; font-size: 11px; }
+  .nb-nav { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+  .nb-nav button { appearance: none; border: 0; background: transparent; color: var(--nb-muted); font: inherit; font-size: 12px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  .nb-nav button[aria-pressed="true"] { background: color-mix(in srgb, var(--nb-accent) 14%, transparent); color: var(--nb-accent); }
+  .nb-app.mid .nb-nav button[aria-pressed="true"] { background: color-mix(in srgb, var(--nb-mid) 16%, transparent); color: var(--nb-mid); }
+  .nb-body { display: grid; grid-template-columns: 112px 1fr; flex: 1; min-height: 0; }
+  .nb-side { border-right: 1px solid var(--nb-line); padding: 10px 8px; background: var(--nb-bg); }
+  .nb-side p { margin: 0 0 8px; font-size: 11px; color: var(--nb-muted); }
+  .nb-side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .nb-side li { font-size: 12px; padding: 6px 8px; border-radius: 6px; color: var(--nb-ink); }
+  .nb-side li.on { background: var(--nb-surf); border: 1px solid var(--nb-line); }
+  .nb-main { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .nb-h { margin: 0; font-size: 14px; font-weight: 500; }
+  .nb-sub { margin: 0; font-size: 12px; color: var(--nb-muted); }
+  .nb-panel { border: 1px solid var(--nb-line); border-radius: 8px; padding: 10px; background: var(--nb-bg); }
+  .nb-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .nb-chip { font-size: 11px; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--nb-line); color: var(--nb-muted); }
+  .nb-chip.ok { border-color: color-mix(in srgb, var(--nb-mid) 40%, var(--nb-line)); color: var(--nb-mid); }
+  .nb-btn { appearance: none; border: 1px solid var(--nb-line); background: var(--nb-surf); color: var(--nb-ink); font: inherit; font-size: 12px; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  .nb-btn.pri { background: var(--nb-accent); border-color: var(--nb-accent); color: #fff; }
+  .nb-app.mid .nb-btn.pri { background: var(--nb-mid); border-color: var(--nb-mid); }
+  .nb-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .nb-table th, .nb-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--nb-line); }
+  .nb-table th { color: var(--nb-muted); font-weight: 400; }
+  .nb-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--nb-muted); }
+  .nb-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .nb-dot.a { background: var(--nb-accent); }
+  .nb-dot.m { background: var(--nb-mid); }
+</style>
+<div class="nb-proto vis-section-stack">
+  <p class="vis-sr-only">双产品信息架构原型：左侧量化投研与交易工作台，右侧数据中台，职责分离。</p>
+  <div class="nb-shells">
+    <section class="nb-app" aria-label="量化投研与交易工作台">
+      <div class="nb-top">
+        <div class="nb-logo">NB Workbench<span>投研与交易</span></div>
+        <nav class="nb-nav" aria-label="工作台一级导航">
+          <button type="button" aria-pressed="true">投研</button>
+          <button type="button" aria-pressed="false">回测</button>
+          <button type="button" aria-pressed="false">因子</button>
+          <button type="button" aria-pressed="false">交易台</button>
+        </nav>
+      </div>
+      <div class="nb-body">
+        <aside class="nb-side">
+          <p>投研</p>
+          <ul>
+            <li class="on">每周精选</li>
+            <li>股票列表</li>
+            <li>股票详情</li>
+          </ul>
+        </aside>
+        <div class="nb-main">
+          <h3 class="nb-h">回测执行（规划位）</h3>
+          <p class="nb-sub">策略 · 区间 · 资金 · 一键跑批 → 写入回测记录 → 校验页复盘</p>
+          <div class="nb-panel">
+            <div class="nb-row">
+              <span class="nb-chip">策略 S1</span>
+              <span class="nb-chip">2018–今</span>
+              <span class="nb-chip">初始 100万</span>
+              <button type="button" class="nb-btn pri">运行回测</button>
+            </div>
+          </div>
+          <div class="nb-panel">
+            <table class="nb-table">
+              <thead><tr><th>模块</th><th>归属</th></tr></thead>
+              <tbody>
+                <tr><td>02 周频交易台</td><td>意向 · 持仓 · 预警 · 周报</td></tr>
+                <tr><td>03 因子研究</td><td>定义 · IC/分层 · 归档</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="nb-app mid" aria-label="数据中台">
+      <div class="nb-top">
+        <div class="nb-logo">NB Data<span>数据中台</span></div>
+        <nav class="nb-nav" aria-label="中台一级导航">
+          <button type="button" aria-pressed="true">总览</button>
+          <button type="button" aria-pressed="false">任务</button>
+          <button type="button" aria-pressed="false">校验</button>
+          <button type="button" aria-pressed="false">查询</button>
+        </nav>
+      </div>
+      <div class="nb-body">
+        <aside class="nb-side">
+          <p>任务</p>
+          <ul>
+            <li class="on">任务目录</li>
+            <li>立即执行</li>
+            <li>定时计划</li>
+            <li>运行历史</li>
+          </ul>
+        </aside>
+        <div class="nb-main">
+          <h3 class="nb-h">只做数据就绪</h3>
+          <p class="nb-sub">采集 · 完整性 · 一致性 · 调度；不跑策略/交易</p>
+          <div class="nb-panel">
+            <div class="nb-row">
+              <span class="nb-chip ok">日线就绪</span>
+              <span class="nb-chip ok">周线就绪</span>
+              <span class="nb-chip">财报缺口 12</span>
+              <button type="button" class="nb-btn pri">跑完整性校验</button>
+            </div>
+          </div>
+          <div class="nb-panel">
+            <table class="nb-table">
+              <thead><tr><th>能力</th><th>说明</th></tr></thead>
+              <tbody>
+                <tr><td>采集任务</td><td>行情 / 财报 / 列表 / ST</td></tr>
+                <tr><td>校验</td><td>完整 · 对拍 DIFF</td></tr>
+                <tr><td>查询运维</td><td>按数据集浏览导出</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="nb-legend">
+    <span><i class="nb-dot a"></i>工作台：投研 · 回测 · 因子 · 交易</span>
+    <span><i class="nb-dot m"></i>中台：采集 · 校验 · 任务</span>
+  </div>
+</div>
