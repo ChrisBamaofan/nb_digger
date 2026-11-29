@@ -1,0 +1,11 @@
+logging:
+  console_level: INFO
+  file_level: DEBUG
+  error_level: ERROR
+  # 相对 nb_digger 根目录；logger 会解析为绝对路径
+  log_dir: data/logs
+  console_format: "<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{module}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
+  file_format: "{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {module}:{function}:{line} - {message}"
+  rotation: "00:00"
+  retention: "30 days"
+  compression: zip

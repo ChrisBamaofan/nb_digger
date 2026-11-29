@@ -749,25 +749,25 @@ class DBManager:
 
     def sync_basic_mv_from_daily_basic(self) -> int:
         """
-        用每只股票 stock_daily_basic 最新一日的市值/股本回写 stock_basic_info 快照。
+        用 stock_daily_basic 最新交易日的市值/股本回写 stock_basic_info 快照。
         daily_basic 单位=万元；basic_info 沿用历史口径：元（×10000）。
+
+        注意：用「全表 MAX(trade_date)」而不是「每票 MAX(trade_date)」。
+        后者要对千万级历史做 GROUP BY，在 Win/MySQL 上极易卡住数十分钟；
+        日频全市场快照以最近一个交易日为准即可（退市票本来也没有最新日数据）。
         """
         sql = """
         UPDATE stock_basic_info sbi
+        INNER JOIN stock_daily_basic d
+            ON sbi.stock_id = d.stock_id
         INNER JOIN (
-            SELECT d.stock_id, d.total_mv, d.circ_mv, d.total_share, d.float_share
-            FROM stock_daily_basic d
-            INNER JOIN (
-                SELECT stock_id, MAX(trade_date) AS mx
-                FROM stock_daily_basic
-                GROUP BY stock_id
-            ) t ON d.stock_id = t.stock_id AND d.trade_date = t.mx
-        ) x ON sbi.stock_id = x.stock_id
+            SELECT MAX(trade_date) AS mx FROM stock_daily_basic
+        ) t ON d.trade_date = t.mx
         SET
-            sbi.total_market_value = IFNULL(x.total_mv, 0) * 10000,
-            sbi.circulating_market_value = IFNULL(x.circ_mv, 0) * 10000,
-            sbi.total_stock = IFNULL(x.total_share, 0) * 10000,
-            sbi.circulating_stock = IFNULL(x.float_share, 0) * 10000
+            sbi.total_market_value = IFNULL(d.total_mv, 0) * 10000,
+            sbi.circulating_market_value = IFNULL(d.circ_mv, 0) * 10000,
+            sbi.total_stock = IFNULL(d.total_share, 0) * 10000,
+            sbi.circulating_stock = IFNULL(d.float_share, 0) * 10000
         """
         try:
             with self.Session() as session:

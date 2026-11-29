@@ -128,6 +128,10 @@ def _child_env() -> dict:
         env[key] = f'{cur} {java_flags}'.strip()
     if os.name == 'nt':
         env.setdefault('LANG', 'zh_CN.UTF-8')
+        # Vite 8 / rolldown 需要 Node 20.19+；本机系统仍可能是 20.18，优先用便携 Node 22
+        node22 = Path(r'D:\worksoft\node-v22.12.0-win-x64')
+        if node22.is_dir() and (node22 / 'node.exe').exists():
+            env['PATH'] = str(node22) + os.pathsep + env.get('PATH', '')
     return env
 
 

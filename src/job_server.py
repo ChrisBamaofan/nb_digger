@@ -158,16 +158,29 @@ def _save_run(record: dict):
 def _load_runs(limit: int = 50) -> List[dict]:
     if not RUNS_PATH.exists():
         return []
-    lines = RUNS_PATH.read_text(encoding='utf-8').splitlines()
+    # 只读文件尾部，避免 job_runs.jsonl 膨胀后整文件进内存卡死总览
+    try:
+        with RUNS_PATH.open('rb') as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            chunk = min(size, 2_000_000)
+            f.seek(max(0, size - chunk))
+            raw = f.read().decode('utf-8', errors='replace')
+    except Exception:
+        raw = RUNS_PATH.read_text(encoding='utf-8')
+    lines = raw.splitlines()
     out = []
     for line in reversed(lines):
         line = line.strip()
         if not line:
             continue
         try:
-            out.append(json.loads(line))
+            obj = json.loads(line)
         except Exception:
             continue
+        # 列表接口不需要巨大 log_tail（单条可达数百 KB）
+        obj.pop('log_tail', None)
+        out.append(obj)
         if len(out) >= limit:
             break
     return out

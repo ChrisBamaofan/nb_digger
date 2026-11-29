@@ -1,12 +1,26 @@
 # src/utils/logger.py
+from __future__ import annotations
+
 from loguru import logger
 import sys
 import os
 from pathlib import Path
 from datetime import datetime
+from typing import Optional
 from utils.config_loader import get_log_config
 
 _configured = False
+
+
+def _project_log_dir(configured: Optional[str] = None) -> Path:
+    """统一落到 nb_digger/data/logs，避免 cwd=src 时写到 src/data/logs。"""
+    project_root = Path(__file__).resolve().parent.parent.parent
+    if configured:
+        p = Path(configured)
+        if not p.is_absolute():
+            p = project_root / p
+        return p
+    return project_root / 'data' / 'logs'
 
 
 def setup_logger():
@@ -24,37 +38,53 @@ def setup_logger():
     logger.add(
         sys.stdout,
         level=config.get('console_level', 'INFO'),
-        format=config.get('console_format', '<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{module}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>'),
-        colorize=True
+        format=config.get(
+            'console_format',
+            '<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | '
+            '<cyan>{module}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>',
+        ),
+        colorize=True,
     )
 
-    # 文件日志配置
-    log_dir = Path(config.get('log_dir', 'data/logs'))
+    log_dir = _project_log_dir(config.get('log_dir'))
     log_dir.mkdir(parents=True, exist_ok=True)
 
+    # Windows 上 job_server 与 job_worker 会同时持有同一文件；轮转 rename 易 OSError。
+    # 按 PID 拆文件，避免多进程争用。
+    pid = os.getpid()
+    day = datetime.now().strftime('%Y%m%d')
+
     logger.add(
-        log_dir / f"stock_data_{datetime.now().strftime('%Y%m%d')}.log",
+        log_dir / f'stock_data_{day}.{pid}.log',
         level=config.get('file_level', 'DEBUG'),
-        format=config.get('file_format', '{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {module}:{function}:{line} - {message}'),
-        rotation=config.get('rotation', '00:00'),  # 每天午夜轮转
-        retention=config.get('retention', '30 days'),  # 保留30天
+        format=config.get(
+            'file_format',
+            '{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {module}:{function}:{line} - {message}',
+        ),
+        rotation=config.get('rotation', '00:00'),
+        retention=config.get('retention', '30 days'),
         compression=config.get('compression', 'zip'),
-        enqueue=True  # 线程安全
+        enqueue=True,
+        encoding='utf-8',
     )
 
-    # 错误日志单独记录
     logger.add(
-        log_dir / "error.log",
-        level="ERROR",
-        format=config.get('error_format', '{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {module}:{function}:{line} - {message}'),
-        rotation="100 MB",
+        log_dir / f'error.{pid}.log',
+        level='ERROR',
+        format=config.get(
+            'error_format',
+            '{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {module}:{function}:{line} - {message}',
+        ),
+        rotation='100 MB',
         retention='90 days',
         compression='zip',
-        enqueue=True
+        enqueue=True,
+        encoding='utf-8',
     )
 
     _configured = True
     return logger
+
 
 # 导出已配置的logger实例
 log = setup_logger()
