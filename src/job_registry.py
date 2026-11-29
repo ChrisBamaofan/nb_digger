@@ -164,7 +164,7 @@ JOBS: List[Dict[str, Any]] = [
         'id': 'dig_stock_list',
         'name': '股票列表更新',
         'group': '行情采集',
-        'desc': '新股(basic→日线→因子→财报) / 退市·暂停 / ST·摘帽；stock_basic + stock_st',
+        'desc': '新股(basic→日线→因子→财报) / 退市·暂停 / ST·摘帽（简称识别，暂不调 stock_st）',
         'handler': _run_stock_list,
         'params': [
             {

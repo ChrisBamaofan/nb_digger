@@ -3,7 +3,7 @@
 
 数据源：
   - Tushare stock_basic (list_status=L/D/P)  https://tushare.pro/document/2?doc_id=25
-  - Tushare stock_st (按交易日)              https://tushare.pro/document/2?doc_id=397
+  - ST 识别：从上市简称中的 ST/*ST 推断（暂不调用 stock_st，需 3000 积分）
 
 复用：
   - TushareService.check_new_stocks / check_delisted_stocks / map_tushare_to_stock_basic
@@ -14,7 +14,7 @@
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 import pandas as pd
@@ -215,7 +215,7 @@ def _sync_delist_and_pause(
 
 
 def _st_type_from_name(name: str) -> Optional[str]:
-    """从证券简称推断 ST 类型（stock_st 无权限时的回退）。"""
+    """从证券简称推断 ST 类型。"""
     if not name:
         return None
     n = str(name).upper().replace(' ', '')
@@ -243,46 +243,29 @@ def _fetch_st_set(
     listed_df: Optional[pd.DataFrame] = None,
 ) -> Tuple[Dict[str, str], str]:
     """
-    返回 {stock_id: type_name}, 实际使用的 trade_date / 来源说明。
-    优先 stock_st；无权限或空结果时，用上市列表简称中的 ST/*ST 回退。
+    返回 {stock_id: type_name}, 实际使用的日期/来源说明。
+
+    当前积分不足开通 stock_st（需约 3000），一律用 stock_basic 上市简称中的
+    ST / *ST 识别，不再请求 stock_st，避免无权限 WARNING 刷屏。
+    以后积分够了，可在此恢复 stock_st 优先逻辑。
     """
     if not trade_date:
-        trade_date = ts._get_latest_trade_date()
-
-    tried = []
-    d = trade_date
-    for _ in range(6):
-        tried.append(d)
         try:
-            df = ts.pro.stock_st(trade_date=d)
-        except Exception as e:
-            log.warning(f'stock_st({d}) 失败: {e}')
-            df = None
-        if df is not None and not df.empty:
-            out: Dict[str, str] = {}
-            for _, row in df.iterrows():
-                sid = _symbol_from_ts_code(str(row['ts_code']))
-                typ = str(row.get('type_name') or row.get('type') or 'ST')
-                out[sid] = typ
-            log.info(f'stock_st trade_date={d} rows={len(df)} unique={len(out)}')
-            return out, d
-        try:
-            dt = datetime.strptime(d, '%Y%m%d').date() - timedelta(days=1)
-            d = dt.strftime('%Y%m%d')
+            trade_date = ts._get_latest_trade_date()
         except Exception:
-            break
+            trade_date = datetime.now().strftime('%Y%m%d')
 
-    fallback = _st_from_listed_names(listed_df if listed_df is not None else pd.DataFrame())
-    log.warning(
-        f'stock_st 不可用 tried={tried}；回退简称识别 ST={len(fallback)}'
+    out = _st_from_listed_names(listed_df if listed_df is not None else pd.DataFrame())
+    log.info(
+        f'ST 识别：跳过 stock_st（积分不足），按简称推断 ST={len(out)} as_of={trade_date}'
     )
-    return fallback, f'{trade_date}(name)'
+    return out, f'{trade_date}(name)'
 
 
 def _sync_st(db: DBManager, st_map: Dict[str, str], listed_df: pd.DataFrame) -> Dict[str, Any]:
     """
-    纳入 ST：今日 stock_st 中的票 is_st=1。
-    恢复正常：本地 is_st=1 但不在今日 ST 列表 → is_st=0。
+    纳入 ST：当前 ST 集合中的票 is_st=1。
+    恢复正常：本地 is_st=1 但不在集合中 → is_st=0。
     同时用上市列表名称纠偏（摘帽后名称常变）。
     """
     all_stocks = db.get_all_stock_basic_rows(include_retired=True)
