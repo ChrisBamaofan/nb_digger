@@ -5,7 +5,8 @@
 1. 先估一个「期望最新交易日」expected（工作日收盘后=今天，否则=上一工作日）
 2. 日频采集：库内 MAX(trade_date) < expected → due
 3. 周期聚合：周期线最新日落后于日线最新日 → due
-4. 低频任务：按 updated_at / 最近成功运行间隔判断
+4. 覆盖率：最新日有数据的活跃股占比 < 阈值 → 仍 due（避免 MAX 日看着齐、实际只写了部分股票）
+5. 低频任务：按 updated_at / 最近成功运行间隔判断
 """
 from __future__ import annotations
 
@@ -123,29 +124,17 @@ def compute_due(now: Optional[datetime] = None) -> Dict[str, Any]:
     company_updated = None
     company_rows = 0
 
+    from data_freshness import COVER_OK_RATIO, collect_freshness
+
+    cover: Dict[str, dict] = {}
     db = DBManager()
     with db.Session() as session:
-        freshness['bar_day'] = _scalar_date(
-            session, "SELECT MAX(trade_date) FROM stock_bar_raw WHERE scope_type='day'"
-        )
-        freshness['bar_week'] = _scalar_date(
-            session, "SELECT MAX(trade_date) FROM stock_bar_raw WHERE scope_type='week'"
-        )
-        freshness['bar_month'] = _scalar_date(
-            session, "SELECT MAX(trade_date) FROM stock_bar_raw WHERE scope_type='month'"
-        )
-        freshness['bar_quarter'] = _scalar_date(
-            session, "SELECT MAX(trade_date) FROM stock_bar_raw WHERE scope_type='quarter'"
-        )
-        freshness['bar_year'] = _scalar_date(
-            session, "SELECT MAX(trade_date) FROM stock_bar_raw WHERE scope_type='year'"
-        )
-        freshness['daily_basic'] = _scalar_date(
-            session, 'SELECT MAX(trade_date) FROM stock_daily_basic'
-        )
-        freshness['adj_factor'] = _scalar_date(
-            session, 'SELECT MAX(trade_date) FROM stock_adj_factor'
-        )
+        cover = collect_freshness(session)
+        for key in (
+            'bar_day', 'bar_week', 'bar_month', 'bar_quarter', 'bar_year',
+            'daily_basic', 'adj_factor',
+        ):
+            freshness[key] = _as_date((cover.get(key) or {}).get('max_date'))
         try:
             company_rows = int(_scalar_any(session, 'SELECT COUNT(*) FROM stock_company_info') or 0)
             company_updated = _scalar_any(session, 'SELECT MAX(updated_at) FROM stock_company_info')
@@ -181,6 +170,16 @@ def compute_due(now: Optional[datetime] = None) -> Dict[str, Any]:
             'order': j.get('order', 999),
         })
 
+    def cover_of(key: str) -> dict:
+        return cover.get(key) or {}
+
+    def cover_reason(label: str, c: dict) -> str:
+        return (
+            f'{label}最新日 {c.get("max_date")} 仅覆盖 '
+            f'{c.get("covered", 0)}/{c.get("universe", 0)} '
+            f'({c.get("pct", 0)}%)，低于 {int(COVER_OK_RATIO * 100)}%，需补跑'
+        )
+
     # ---- 股票列表（新股/退市/ST）：按最近成功运行间隔 ----
     last_list = _last_ok_run('dig_stock_list')
     if last_list is None:
@@ -194,21 +193,24 @@ def compute_due(now: Optional[datetime] = None) -> Dict[str, Any]:
     else:
         add_ok('dig_stock_list', f'最近成功 {last_list.isoformat(sep=" ", timespec="seconds")}')
 
-    # ---- 日频采集 ----
+    # ---- 日频采集：日期 + 覆盖率 ----
     for job_id, key, label in [
         ('dig_day_raw', 'bar_day', '日线'),
         ('dig_adj_factor', 'adj_factor', '复权因子'),
         ('dig_daily_basic', 'daily_basic', '每日指标'),
     ]:
         d = freshness.get(key)
+        c = cover_of(key)
         if d is None:
             add_due(job_id, f'{label}无数据，需先拉取', 'bad')
         elif d < expected:
             add_due(job_id, f'{label}最新 {_fmt(d)}，落后期望 {_fmt(expected)}', 'warn')
+        elif not c.get('complete'):
+            add_due(job_id, cover_reason(label, c), 'warn')
         else:
-            add_ok(job_id, f'{label}已到 {_fmt(d)}')
+            add_ok(job_id, f'{label}已到 {_fmt(d)}，覆盖 {c.get("covered")}/{c.get("universe")} ({c.get("pct")}%)')
 
-    # ---- 周期聚合：落后于日线则建议跑 ----
+    # ---- 周期聚合：落后于日线 或 覆盖不足 ----
     if day is not None:
         for job_id, key, label in [
             ('agg_week', 'bar_week', '周线'),
@@ -217,12 +219,15 @@ def compute_due(now: Optional[datetime] = None) -> Dict[str, Any]:
             ('agg_year', 'bar_year', '年线'),
         ]:
             d = freshness.get(key)
+            c = cover_of(key)
             if d is None:
                 add_due(job_id, f'{label}无数据；日线已到 {_fmt(day)}，建议聚合', 'warn')
             elif d < day:
                 add_due(job_id, f'{label}最新 {_fmt(d)} < 日线 {_fmt(day)}，需增量聚合', 'warn')
+            elif not c.get('complete'):
+                add_due(job_id, cover_reason(label, c), 'warn')
             else:
-                add_ok(job_id, f'{label}已到 {_fmt(d)}')
+                add_ok(job_id, f'{label}已到 {_fmt(d)}，覆盖 {c.get("covered")}/{c.get("universe")} ({c.get("pct")}%)')
     else:
         for job_id in ('agg_week', 'agg_month', 'agg_quarter', 'agg_year'):
             add_ok(job_id, '日线尚未就绪，暂不建议聚合')
@@ -270,16 +275,35 @@ def compute_due(now: Optional[datetime] = None) -> Dict[str, Any]:
     required = [x for x in due if not x.get('optional')]
     pipeline = [x['job_id'] for x in required]
 
+    incomplete = [
+        k for k in ('bar_day', 'bar_week', 'bar_month', 'daily_basic', 'adj_factor')
+        if cover.get(k) and not cover[k].get('complete')
+    ]
+    if pipeline:
+        summary = f'期望交易日 {_fmt(expected)}；建议按序执行 {len(pipeline)} 项'
+    elif incomplete:
+        summary = (
+            f'期望交易日 {_fmt(expected)}；日期看似对齐，但覆盖不足：'
+            + '、'.join(incomplete)
+        )
+    else:
+        summary = f'期望交易日 {_fmt(expected)}；日频/聚合数据已对齐且覆盖达标'
+
     return {
         'generated_at': now.isoformat(timespec='seconds'),
         'expected_trade_date': _fmt(expected),
         'freshness': {k: _fmt(v) for k, v in freshness.items()},
+        'coverage': {
+            k: cover.get(k) for k in (
+                'bar_day', 'bar_week', 'bar_month', 'bar_quarter', 'bar_year',
+                'daily_basic', 'adj_factor',
+            )
+        },
+        'universe': (cover.get('universe') or 0),
+        'cover_ok_ratio': COVER_OK_RATIO,
         'company_rows': company_rows,
         'due': due,
         'ok': ok_jobs,
         'pipeline': pipeline,
-        'summary': (
-            f'期望交易日 {_fmt(expected)}；'
-            + (f'建议按序执行 {len(pipeline)} 项' if pipeline else '日频/聚合数据已对齐')
-        ),
+        'summary': summary,
     }

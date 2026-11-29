@@ -188,28 +188,30 @@ def query_dataset(
 
 
 def dashboard_stats() -> Dict[str, Any]:
+    """总览卡片：最新日 + 覆盖率（避免只看 MAX 误判「全市场已对齐」）。"""
+    from data_freshness import collect_freshness
+
     db = DBManager()
-    stats = {}
-    queries = {
-        'bar_day': "SELECT MAX(trade_date) FROM stock_bar_raw WHERE scope_type='day'",
-        'bar_week': "SELECT MAX(trade_date) FROM stock_bar_raw WHERE scope_type='week'",
-        'bar_month': "SELECT MAX(trade_date) FROM stock_bar_raw WHERE scope_type='month'",
-        'bar_quarter': "SELECT MAX(trade_date) FROM stock_bar_raw WHERE scope_type='quarter'",
-        'bar_year': "SELECT MAX(trade_date) FROM stock_bar_raw WHERE scope_type='year'",
-        'daily_basic': 'SELECT MAX(trade_date) FROM stock_daily_basic',
-        'adj_factor': 'SELECT MAX(trade_date) FROM stock_adj_factor',
-        'daily_basic_rows': 'SELECT COUNT(*) FROM stock_daily_basic',
-        'company_rows': 'SELECT COUNT(*) FROM stock_company_info',
-    }
+    stats: Dict[str, Any] = {}
     with db.Session() as session:
-        for k, sql in queries.items():
-            try:
-                v = session.execute(text(sql)).scalar()
-                if hasattr(v, 'isoformat'):
-                    v = v.isoformat()[:10]
-                stats[k] = v
-            except Exception as e:
-                stats[k] = None
-                stats[k + '_err'] = str(e)
+        fresh = collect_freshness(session)
+        stats['universe'] = fresh.get('universe', 0)
+        for key in (
+            'bar_day', 'bar_week', 'bar_month', 'bar_quarter', 'bar_year',
+            'daily_basic', 'adj_factor',
+        ):
+            item = fresh.get(key) or {}
+            # 兼容旧字段：日期字符串
+            stats[key] = item.get('max_date')
+            stats[key + '_cover'] = item
+            stats[key + '_display'] = item.get('display') or (item.get('max_date') or '-')
+            stats[key + '_complete'] = bool(item.get('complete'))
+        try:
+            stats['company_rows'] = int(
+                session.execute(text('SELECT COUNT(*) FROM stock_company_info')).scalar() or 0
+            )
+        except Exception as e:
+            stats['company_rows'] = 0
+            stats['company_rows_err'] = str(e)
     stats['generated_at'] = datetime.now().isoformat(timespec='seconds')
     return stats

@@ -5,9 +5,9 @@
     "redis": {
       "id": "redis",
       "name": "Redis",
-      "cwd": "C:\\Users\\zhaohaojie\\AppData\\Local\\Programs\\Redis for Windows",
+      "cwd": "D:\\soft\\Redis-8.10.3-Windows-x64-cygwin-with-Service",
       "command": [
-        "C:\\Users\\zhaohaojie\\AppData\\Local\\Programs\\Redis for Windows\\redis-server.exe",
+        "D:\\soft\\Redis-8.10.3-Windows-x64-cygwin-with-Service\\redis-server.exe",
         "redis.conf"
       ],
       "port": 6379,
@@ -18,8 +18,14 @@
     "api": {
       "id": "api",
       "name": "nb_stock_api",
-      "cwd": "D:\\nb_workspace\\nb-stock-api",
-      "command": ["mvn", "spring-boot:run"],
+      "cwd": "D:\\workspace\\my-workspace\\nb-release\\packages",
+      "command": [
+        "java",
+        "-jar",
+        "nb-stock-0.0.1-SNAPSHOT.jar",
+        "--spring.profiles.active=prod",
+        "--spring.config.additional-location=file:D:/workspace/my-workspace/nb-stock-api/config/"
+      ],
       "port": 8083,
       "url": "http://127.0.0.1:8083",
       "ready_path": "/",
@@ -29,8 +35,17 @@
     "web": {
       "id": "web",
       "name": "nb_stock_web",
-      "cwd": "D:\\nb_workspace\\nb-stock-web",
-      "command": ["npm", "run", "dev", "--", "--host", "127.0.0.1", "--port", "5173"],
+      "cwd": "D:\\workspace\\my-workspace\\nb_stock_web",
+      "command": [
+        "D:\\worksoft\\node-v22.12.0-win-x64\\npm.cmd",
+        "run",
+        "dev",
+        "--",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "5173"
+      ],
       "port": 5173,
       "url": "http://127.0.0.1:5173/",
       "ready_path": "/"
@@ -38,8 +53,8 @@
     "mid": {
       "id": "mid",
       "name": "NB 数据中台",
-      "cwd": "D:\\nb_workspace\\nb_digger\\src",
-      "command": ["D:\\nb_workspace\\nb_digger\\.venv\\Scripts\\python.exe", "-u", "job_server.py"],
+      "cwd": "D:\\workspace\\my-workspace\\nb_digger\\src",
+      "command": ["D:\\workspace\\my-workspace\\nb_digger\\.venv\\Scripts\\python.exe", "-u", "job_server.py"],
       "port": 8765,
       "url": "http://127.0.0.1:8765/",
       "ready_path": "/"

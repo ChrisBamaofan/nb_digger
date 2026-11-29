@@ -1,36 +1,40 @@
 {
-  "host": "127.0.0.1",
-  "port": 8700,
   "services": [
     {
       "id": "web",
       "name": "nb-stock-web",
-      "desc": "行情 / 研究前端 (Vite)",
-      "cwd": "D:/nb_workspace/nb-stock-web",
-      "command": ["npm.cmd", "run", "dev", "--", "--host", "127.0.0.1", "--port", "5173"],
+      "enabled": true,
+      "cwd": "D:/workspace/my-workspace/nb_stock_web",
+      "command": ["D:/worksoft/node-v22.12.0-win-x64/npm.cmd", "run", "dev", "--", "--host", "127.0.0.1", "--port", "5173"],
       "port": 5173,
       "url": "http://127.0.0.1:5173/",
-      "ready_timeout_sec": 90
+      "ready_path": "/"
     },
     {
       "id": "api",
       "name": "nb-stock-api",
-      "desc": "Java 行情 / 聚合 API",
-      "cwd": "D:/nb_workspace/nb-stock-api",
-      "command": ["mvn.cmd", "-q", "spring-boot:run"],
+      "enabled": true,
+      "cwd": "D:/workspace/my-workspace/nb-release/packages",
+      "command": [
+        "java",
+        "-jar",
+        "nb-stock-0.0.1-SNAPSHOT.jar",
+        "--spring.profiles.active=prod",
+        "--spring.config.additional-location=file:D:/workspace/my-workspace/nb-stock-api/config/"
+      ],
       "port": 8083,
       "url": "http://127.0.0.1:8083/",
-      "ready_timeout_sec": 180
+      "ready_path": "/"
     },
     {
-      "id": "mid",
-      "name": "NB 数据中台",
-      "desc": "采集调度 + 数据查询",
-      "cwd": "D:/nb_workspace/nb_digger/src",
-      "command": ["D:/nb_workspace/nb_digger/.venv/Scripts/python.exe", "-u", "job_server.py"],
+      "id": "jobs",
+      "name": "nb-digger-jobs",
+      "enabled": true,
+      "cwd": "D:/workspace/my-workspace/nb_digger/src",
+      "command": ["D:/workspace/my-workspace/nb_digger/.venv/Scripts/python.exe", "-u", "job_server.py"],
       "port": 8765,
       "url": "http://127.0.0.1:8765/",
-      "ready_timeout_sec": 30
+      "ready_path": "/"
     }
   ]
 }
